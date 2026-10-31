@@ -28,6 +28,15 @@ py -3.12 scripts/bootstrap.py
 start.bat
 ```
 
+If you prefer to start it with Python, use the Python entrypoint instead of the
+batch file:
+
+```powershell
+python start.py
+```
+
+`start.bat` is a Windows command script and must not be passed to Python.
+
 Linux/macOS:
 
 ```bash
