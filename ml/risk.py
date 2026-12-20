@@ -25,9 +25,8 @@ def _motion_warning(motion):
     reversal = motion.get("reversal_fraction") or 0.0
     if tracked < MIN_MOVING_TRACKS:
         return False
-    return (
-        body_speed >= FAST_CROWD_BODY_SPEED
-        or (body_speed >= DISORDERED_CROWD_BODY_SPEED and reversal >= 0.5)
+    return body_speed >= FAST_CROWD_BODY_SPEED or (
+        body_speed >= DISORDERED_CROWD_BODY_SPEED and reversal >= 0.5
     )
 
 
@@ -49,7 +48,18 @@ def _rapid_dispersal_warning(motion):
     )
 
 
-def assess(count, capacity, motion, forecast):
+def _box_kinematic_score(motion, occupancy):
+    return min(
+        1.0,
+        0.6 * (motion.get("reversal_fraction") or 0)
+        + 0.3 * (motion.get("sudden_motion_fraction") or 0)
+        + 0.1 * (motion.get("stalled_fraction") or 0) * min(occupancy, 1.0),
+    )
+
+
+def assess(
+    count, capacity, motion, forecast, density_count=None, pose_kinematic_score=None
+):
     motion_warning = _motion_warning(motion)
     dispersal_warning = _rapid_dispersal_warning(motion)
     if not capacity or capacity <= 0:
@@ -99,6 +109,19 @@ def assess(count, capacity, motion, forecast):
     score = round(
         min(100.0, 70 * density_score + 20 * motion_score + 10 * min(1.0, growth)), 1
     )
+    if density_count is not None:
+        movement = (
+            motion_score
+            if pose_kinematic_score is None
+            else min(1, max(0, pose_kinematic_score))
+        )
+        score = round(
+            35 * min(1, max(0, density_count / capacity))
+            + 25 * density_score
+            + 25 * movement
+            + 15 * min(1, growth),
+            1,
+        )
     # A persistent multi-person movement warning must remain alertable even when a
     # generously configured capacity keeps the occupancy contribution low.
     if motion_warning or dispersal_warning:
@@ -133,7 +156,7 @@ def assess(count, capacity, motion, forecast):
         "tier": tier,
         "reasons": reasons,
         "action": action,
-        "method": "heuristic_v2",
+        "method": "fusion_v3" if density_count is not None else "heuristic_v2",
         "alert_persistence_seconds": (
             DISPERSAL_PERSISTENCE_SECONDS
             if dispersal_warning
@@ -208,19 +231,13 @@ class AlertDebouncer:
         previous.update(tier=tier, clear_since=None)
 
         active_ready = (
-            timestamp - previous["active_since"]
-            >= previous["required_persistence"]
+            timestamp - previous["active_since"] >= previous["required_persistence"]
         )
         cooldown_elapsed = timestamp - previous["last_alert"] >= self.cooldown
         rearmed = previous["last_tier"] == "Safe"
         escalation = rank.get(tier, 0) > rank.get(previous["last_tier"], 0)
-        escalation_ready = (
-            escalation and timestamp - previous["tier_since"] >= required
-        )
-        if (
-            active_ready
-            and (rearmed or cooldown_elapsed or escalation_ready)
-        ):
+        escalation_ready = escalation and timestamp - previous["tier_since"] >= required
+        if active_ready and (rearmed or cooldown_elapsed or escalation_ready):
             previous["last_alert"], previous["last_tier"] = timestamp, tier
             return True
         return False

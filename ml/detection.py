@@ -40,3 +40,8 @@ class PersonDetector:
                     }
                 )
         return items
+
+
+def detector_path(root):
+    custom = root / "models/detector.pt"
+    return custom if custom.is_file() else root / "models/yolov8n.pt"
