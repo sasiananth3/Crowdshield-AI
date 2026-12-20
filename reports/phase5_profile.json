@@ -1,0 +1,16 @@
+{
+  "parameters": 590676,
+  "conv_flops": 6869237760,
+  "input_hwc": [
+    768,
+    1024,
+    3
+  ],
+  "n": 20,
+  "mean_s": 0.8241770707000342,
+  "median_s": 0.7829850829998577,
+  "p95_s": 1.0251683934000313,
+  "cpu_threads": 1,
+  "torch": "2.8.0+cpu",
+  "scope": "Preloaded BGR to map and count. Two FLOPs per convolution MAC. No decode, UI or YOLO."
+}

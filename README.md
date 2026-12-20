@@ -1,5 +1,11 @@
 # CrowdShield AI
 
+## Phase 5 experiment
+
+[Phase 5 results and setup](docs/PHASE5.md) · [Comparison JSON](reports/phase5.json)
+
+Phase 5 reduced MAE from 31.17 to 29.71 on 50 Part B images with 200+ people. Overall MAE increased from 12.85 to 13.76. Phase 3 remains recommended. The experiment also includes a separate 182-image Part A transfer check.
+
 ## Phase 3 crowd counting
 
 **Phase 3 is included on `main` and runs on request.** It estimates the number
