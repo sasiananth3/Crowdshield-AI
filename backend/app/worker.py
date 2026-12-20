@@ -1,25 +1,27 @@
 """Bounded single-video worker. CPU inference stays off the HTTP event loop."""
 
-from collections import deque
 import copy
-from datetime import datetime, timezone
-import json
 import logging
-from pathlib import Path
+import os
 import re
 import threading
 import time
 import uuid
+from collections import deque
+from datetime import datetime, timezone
+from pathlib import Path
+
 import cv2
 import numpy as np
-from ml.detection import PersonDetector
+
+from ml.alert_verifier import OpenClawAlertVerifier, infer_alert_type
 from ml.density import DensityEstimator
+from ml.detection import PersonDetector, detector_path
+from ml.features import zone_inputs
 from ml.forecast import create_forecaster
 from ml.kinematics import MotionAnalyzer
 from ml.pose import PoseAnalyzer
 from ml.risk import AlertDebouncer, assess
-from ml.alert_verifier import OpenClawAlertVerifier, infer_alert_type
-
 
 logger = logging.getLogger(__name__)
 
@@ -154,9 +156,9 @@ class Manager:
         """Create the durable evidence image shown in alert history."""
         image = frame.copy()
         height, width = image.shape[:2]
-        points = (
-            np.array(zone["polygon"]) * np.array([width, height])
-        ).astype(np.int32)
+        points = (np.array(zone["polygon"]) * np.array([width, height])).astype(
+            np.int32
+        )
         cv2.polylines(image, [points], True, (0, 215, 255), 3)
         for item in detections:
             x1, y1, x2, y2 = (
@@ -206,13 +208,19 @@ class Manager:
                 raise ValueError(
                     "This analysis has already run; upload again to use different settings"
                 )
-            if not (self.root / "models/yolov8n.pt").exists():
+            if not (detector_path(self.root)).exists():
                 raise ValueError(
                     "YOLOv8 weights missing. Run python scripts/setup_models.py"
                 )
             if (
                 forecast_mode == "lstm"
-                and not (self.root / "models/forecast.pt").exists()
+                and not (
+                    Path(
+                        os.getenv(
+                            "CROWDSHIELD_FORECAST", self.root / "models/forecast.pt"
+                        )
+                    )
+                ).exists()
             ):
                 raise ValueError("LSTM checkpoint missing; train or install it first")
             if verify_alerts and not self.alert_verifier.available:
@@ -250,7 +258,8 @@ class Manager:
     def _run(self, job_id):
         import torch
 
-        torch.set_num_threads(2)
+        torch.set_num_threads(1)
+        cv2.setNumThreads(1)
         job = self.jobs[job_id]
         logger.info(
             "analysis_started job_id=%s name=%s sample_fps=%s zones=%s",
@@ -262,8 +271,12 @@ class Manager:
         cap = None
         pose = None
         try:
-            detector = PersonDetector(self.root / "models/yolov8n.pt")
-            density = DensityEstimator(self.root / "models/density.pt")
+            detector = PersonDetector(detector_path(self.root))
+            density = DensityEstimator(
+                os.getenv("CROWDSHIELD_DENSITY", self.root / "models/density.pt"),
+                os.getenv("CROWDSHIELD_HEADS"),
+                blend=os.getenv("CROWDSHIELD_BLEND") == "1",
+            )
             pose = (
                 PoseAnalyzer(self.root / "models/pose_landmarker_lite.task")
                 if job["enable_pose"]
@@ -272,7 +285,12 @@ class Manager:
             motion = MotionAnalyzer()
             forecasters = {
                 z["id"]: create_forecaster(
-                    job["forecast_mode"], self.root / "models/forecast.pt"
+                    job["forecast_mode"],
+                    Path(
+                        os.getenv(
+                            "CROWDSHIELD_FORECAST", self.root / "models/forecast.pt"
+                        )
+                    ),
                 )
                 for z in job["zones"]
             }
@@ -304,11 +322,19 @@ class Manager:
                     > 0.55
                 )
                 if scene_cut:
-                    detector = PersonDetector(self.root / "models/yolov8n.pt")
+                    if pose:
+                        pose.histories.clear()
+                    detector = PersonDetector(detector_path(self.root))
                     motion = MotionAnalyzer()
                     forecasters = {
                         z["id"]: create_forecaster(
-                            job["forecast_mode"], self.root / "models/forecast.pt"
+                            job["forecast_mode"],
+                            Path(
+                                os.getenv(
+                                    "CROWDSHIELD_FORECAST",
+                                    self.root / "models/forecast.pt",
+                                )
+                            ),
                         )
                         for z in job["zones"]
                     }
@@ -320,7 +346,7 @@ class Manager:
                 global_motion = motion.update(detections, timestamp)
                 estimated = density.predict(frame)
                 body = (
-                    pose.analyze(frame, detections)
+                    pose.analyze(frame, detections, timestamp)
                     if pose
                     else {"status": "disabled", "poses": []}
                 )
@@ -342,10 +368,24 @@ class Manager:
                     zone_motion = motion.zone_engines.setdefault(
                         zone["id"], MotionAnalyzer()
                     ).update(selected, timestamp)
-                    forecasters[zone["id"]].update(timestamp, count)
+                    density_count, pose_score, features = zone_inputs(
+                        selected, zone_motion, body["poses"], estimated, zone["polygon"]
+                    )
+                    forecasters[zone["id"]].update(timestamp, count, features)
                     forecast = forecasters[zone["id"]].predict()
-                    risk = assess(count, zone["capacity"], zone_motion, forecast)
+                    fusion = os.getenv("CROWDSHIELD_FUSION") == "1"
+                    risk = assess(
+                        count,
+                        zone["capacity"],
+                        zone_motion,
+                        forecast,
+                        density_count if fusion else None,
+                        pose_score if fusion else None,
+                    )
                     entry = {
+                        "density_count": density_count,
+                        "pose_score": pose_score,
+                        "fusion": fusion,
                         "id": zone["id"],
                         "name": zone["name"],
                         "count": count,

@@ -8,13 +8,12 @@ for people (the convention used by the runtime adapter).
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import random
 import shutil
 import time
+from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
-
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE_SUFFIXES = {".bmp", ".jpeg", ".jpg", ".png", ".tif", ".tiff", ".webp"}
@@ -200,6 +199,11 @@ def run(args):
         deterministic=True,
         classes=[args.person_class],
         patience=args.patience,
+        mosaic=1.0,
+        close_mosaic=10,
+        lr0=0.001,
+        lrf=0.01,
+        optimizer="AdamW",
         verbose=True,
     )
 

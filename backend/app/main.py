@@ -1,14 +1,15 @@
 """Run on localhost only: python -m uvicorn backend.app.main:app --port 8000"""
 
 import asyncio
-from contextlib import asynccontextmanager
 import csv
 import io
 import json
 import os
+import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
-import uuid
+
 from fastapi import (
     FastAPI,
     File,
@@ -19,11 +20,13 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
 from backend.app.store import Store
 from backend.app.worker import Manager
+from ml.detection import detector_path
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -131,9 +134,13 @@ def create_app(runtime=None):
             "application": "CrowdShield AI",
             "mode": "local_research_prototype",
             "models": {
-                "detector": (ROOT / "models/yolov8n.pt").exists(),
-                "density": (ROOT / "models/density.pt").exists(),
-                "forecast": (ROOT / "models/forecast.pt").exists(),
+                "detector": detector_path(ROOT).exists(),
+                "density": Path(
+                    os.getenv("CROWDSHIELD_DENSITY", ROOT / "models/density.pt")
+                ).exists(),
+                "forecast": Path(
+                    os.getenv("CROWDSHIELD_FORECAST", ROOT / "models/forecast.pt")
+                ).exists(),
                 "pose": (ROOT / "models/pose_landmarker_lite.task").exists(),
             },
             "alert_verifier": manager.alert_verifier.health(),

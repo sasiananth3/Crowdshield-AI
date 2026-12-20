@@ -1,5 +1,9 @@
 # CrowdShield AI
 
+[Phase 3 trained counting model, results and setup](docs/PHASE3.md)
+
+[Phase 2 counting results and opt-in setup](docs/PHASE2.md)
+
 A working, local research prototype connecting crowd video analysis, two trained
 models, a FastAPI backend, SQLite history, and a React operator dashboard.
 Built from the software-only proposed system in the supplied project-planning PDF.
