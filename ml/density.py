@@ -11,6 +11,7 @@ from torchvision.models import MobileNet_V2_Weights, mobilenet_v2
 
 from ml.native import compact_head, native, spatial
 from ml.phase3 import density_head
+from ml.phase5 import ContextEnsemble
 
 
 class DensityNet(nn.Module):
@@ -108,7 +109,12 @@ class DensityEstimator:
         if heads or Path(checkpoint).exists():
             state = torch.load(checkpoint, map_location="cpu", weights_only=True)
             self.model = DensityNet()
-            if state.get("metadata", {}).get("inference_mode") == "phase3":
+            mode = state.get("metadata", {}).get("inference_mode")
+            if mode == "phase5":
+                if heads:
+                    raise ValueError("Phase 5 already contains its ensemble. Clear CROWDSHIELD_HEADS.")
+                self.model.head = ContextEnsemble()
+            elif mode == "phase3":
                 self.model.head = density_head()
             self.model.load_state_dict(state["state_dict"])
             self.model.eval()
@@ -141,7 +147,7 @@ class DensityEstimator:
         if self.model is None:
             return None
         mode = self.metadata.get("inference_mode")
-        if mode in ("native", "native_ensemble", "phase3"):
+        if mode in ("native", "native_ensemble", "phase3", "phase5"):
             image = native(bgr[:, :, ::-1])[None]
             features = self.model.backbone(image)
             if self.heads:
