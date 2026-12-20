@@ -1,10 +1,68 @@
 # CrowdShield AI
 
-[Phase 3 trained counting model, results and setup](docs/PHASE3.md)
+## Phase 3 crowd counting
 
-[Phase 2 counting results and opt-in setup](docs/PHASE2.md)
+**Phase 3 is included on `main` and runs on request.** It estimates the number
+of people in a full image by averaging three density maps from a frozen MobileNetV2
+backbone and three trained convolutional heads. On 316 ShanghaiTech Part B test
+images, mean absolute error fell from 17.15 people per image with Phase 2 to
+**12.85 with Phase 3**, a **25.07% reduction**.
 
-A working, local research prototype connecting crowd video analysis, two trained
+[Phase 3 setup and reproduction](docs/PHASE3.md) · [Benchmark JSON](reports/phase3.json) · [Full-image results](reports/phase3_runtime.json) · [Phase 2 setup](docs/PHASE2.md)
+
+### Review Phase 3 with an AI assistant
+
+Connect the repository on `main`. The text files below are enough for a code
+and results review. Reproducing the numbers also requires the trained weights,
+dependencies and ShanghaiTech Part B data.
+
+| Review question | Files to open |
+|---|---|
+| How are density maps generated and combined? | [Spatial head](ml/phase3.py) and [DensityEstimator.predict](ml/density.py) |
+| How were epochs selected and the three heads refitted? | [Training](training/phase3_cached.py) and [experiment notes](docs/PHASE3.md) |
+| How were the scores calculated? | [Cached comparison](training/benchmark_phase3.py), [image evaluator](training/evaluate_density_v2.py) and [original baseline](reports/density_evaluation.json) |
+| Which model runs in the app? | [Worker](backend/app/worker.py), [evaluation API](backend/app/main.py) and [dashboard](frontend/src/App.jsx) |
+| How can I check the implementation? | [Phase 3 tests](tests/test_phase3.py) and [CPU reproduction steps](docs/PHASE3.md#reproduce-on-cpu) |
+
+**Suggested review prompt**
+
+> Review CrowdShield Phase 3 on main. State the commit you inspected. Trace the
+> model from training through DensityEstimator to the worker. Compare the original,
+> Phase 2 and Phase 3 MAE and RMSE using the reports linked above. Check the data
+> split, checkpoint selection, test-set reuse and errors in scenes with 200 or
+> more people. Cite file paths for each finding. Separate saved results from
+> tests you ran and propose the smallest experiment to verify generalization.
+
+### Run Phase 3 after setup
+
+Follow [Start the project](#start-the-project) to install dependencies. Stop
+any running server, keep the original `models/density.pt` and start the app
+from the repository root with the spatial heads enabled.
+
+**Windows PowerShell**
+
+```powershell
+Remove-Item Env:CROWDSHIELD_DENSITY -ErrorAction SilentlyContinue
+$env:CROWDSHIELD_HEADS = "models/spatial.pt"
+$env:CROWDSHIELD_BLEND = "0"
+python start.py
+```
+
+**Linux or macOS**
+
+```sh
+unset CROWDSHIELD_DENSITY
+CROWDSHIELD_HEADS=models/spatial.pt CROWDSHIELD_BLEND=0 .venv/bin/python scripts/run.py
+```
+
+Without these overrides the app uses the original checkpoint. Check
+`density_estimate` in the history of a new video job. The dashboard's Evaluation
+tab shows the original saved density report. YOLO detections and incident
+alerts have separate evaluation requirements.
+
+## Project overview
+
+A working, local research prototype connecting crowd video analysis, trained
 models, a FastAPI backend, SQLite history, and a React operator dashboard.
 Built from the software-only proposed system in the supplied project-planning PDF.
 
@@ -158,15 +216,20 @@ kinematics**, not a validated pose-behavior classifier.
 
 | Experiment | Held-out MAE | Held-out RMSE | Meaning |
 |---|---:|---:|---|
-| MobileNetV2 + density head | 19.59 | 33.52 | People per ShanghaiTech Part B image |
+| [Phase 3 spatial heads](reports/phase3_runtime.json) | **12.85** | **22.48** | Whole-image count on ShanghaiTech Part B |
+| [Phase 2 blend](reports/phase3.json) | 17.15 | 32.20 | Same 316 test images |
+| Original MobileNetV2 + density head (app default) | 19.59 | 33.52 | People per ShanghaiTech Part B image |
 | Training-mean count baseline | 71.42 | 95.22 | Sanity check, **not a reference-paper reproduction** |
 | Count LSTM | 4.43 | 4.99 | Forecast of YOLO-derived pseudo-counts on one UMN demonstration |
 | Persistence forecast baseline | 3.67 | 5.38 | Same chronological holdout as the LSTM |
 
-Density training used 320 images and 80 validation images from the official
+The original density model used 320 images and 80 validation images from the official
 400-image training split; testing used the separate official 316-image test split.
 Seed 42, 200 epochs; validation MAE selected the checkpoint before test evaluation.
-The 256-pixel square resize and short training run limit generalization.
+Phase 3 selected training durations on the 320/80 split, then refitted on all
+400 training images. Both Phase 3 variants were scored on the test set before
+the spatial-only configuration was recommended. An independent camera dataset
+is still needed to confirm generalization. These errors measure counting only.
 
 The LSTM used chronological 60/20/20 partitions **before windowing**, excluding
 scene-cut windows. The 134/42/42 windows are from one demonstration video and use
@@ -215,7 +278,7 @@ ShanghaiTech has point annotations and UMN is an unlabelled demonstration. Pass
 prefers `models/detector.pt` after fine-tuning and otherwise uses the downloaded
 `models/yolov8n.pt`.
 
-The included density checkpoint was produced with the separate reproducibility
+The original density checkpoint was produced with the separate reproducibility
 command `python -m training.train_density --epochs 200 --threads 4`.
 `evaluate_density` performs evaluation only and preserves training history in
 the existing report. Training commands overwrite the corresponding local
