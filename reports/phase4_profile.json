@@ -1,0 +1,21 @@
+{
+  "active_parameters": 588323,
+  "conv_macs": 3427491840,
+  "conv_flops": 6854983680,
+  "input_hwc": [
+    768,
+    1024,
+    3
+  ],
+  "images": 20,
+  "batch_size": 1,
+  "cpu_threads": 1,
+  "torch_version": "2.8.0+cpu",
+  "machine": "x86_64",
+  "cpu": "Intel Xeon Platinum 8573C (virtualized)",
+  "median_seconds": 0.7877368320000642,
+  "mean_seconds": 0.7706439034000028,
+  "p95_seconds": 0.9994006241501324,
+  "scope": "Preloaded BGR through density map and count. Excludes I/O and YOLO. Two FLOPs per convolution MAC. Excludes biases and non-convolution operations.",
+  "heads": "models/phase4.pt"
+}

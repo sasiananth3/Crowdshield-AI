@@ -1,5 +1,11 @@
 # CrowdShield AI
 
+## Phase 4 experiment
+
+[Phase 4 results and reproduction](docs/PHASE4.md) · [Paired benchmark JSON](reports/phase4.json)
+
+The experimental regional loss improved MAE below 200 people but increased MAE on denser images. On all 316 images, Phase 4 scored 13.02 MAE and 23.11 RMSE. Phase 3 remains recommended.
+
 ## Phase 3 crowd counting
 
 **Phase 3 is included on `main` and runs on request.** It estimates the number
