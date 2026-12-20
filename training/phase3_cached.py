@@ -21,7 +21,17 @@ def counts(model, x, ids):
     )
 
 
-def train(data, ids, val, seed, limit=200):
+def train(
+    data,
+    ids,
+    val,
+    seed,
+    limit=200,
+    *,
+    loss_fn=None,
+    sizes=(12, 16, 20),
+    save_validation=True,
+):
     x, y, truth = data
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
@@ -34,7 +44,7 @@ def train(data, ids, val, seed, limit=200):
     chosen = 0
     for epoch in range(1, limit + 1):
         for batch in np.array_split(rng.permutation(ids), len(ids) // 32):
-            size = int(rng.choice([12, 16, 20]))
+            size = int(rng.choice(sizes))
             r = (
                 rng.integers(0, 49 - size, (len(batch), 1, 1))
                 + np.arange(size)[None, :, None]
@@ -48,7 +58,10 @@ def train(data, ids, val, seed, limit=200):
                 target = target.flip(-1)
             pred = model(inputs).squeeze(1)
             diff = pred - target
-            loss = diff.square().mean() + 0.05 * diff.mean((1, 2)).abs().mean()
+            if loss_fn is None:
+                loss = diff.square().mean() + 0.05 * diff.mean((1, 2)).abs().mean()
+            else:
+                loss = loss_fn(diff)
             opt.zero_grad()
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -64,7 +77,8 @@ def train(data, ids, val, seed, limit=200):
             print(seed, epoch, mae, flush=True)
             if mae < best:
                 best, chosen = mae, epoch
-                torch.save(avg.state_dict(), f"runtime/val-{seed}.pt")
+                if save_validation:
+                    torch.save(avg.state_dict(), f"runtime/val-{seed}.pt")
             elif epoch - chosen >= 25:
                 break
     return avg, chosen, best
@@ -80,7 +94,12 @@ def main():
             raise ValueError("Invalid validation score")
         model, _, _ = train(data, np.arange(400), None, seed, epochs)
         torch.save(
-            dict(head=model.state_dict(), epochs=epochs, validation_mae=mae, seed=seed),
+            {
+                "head": model.state_dict(),
+                "epochs": epochs,
+                "validation_mae": mae,
+                "seed": seed,
+            },
             f"runtime/spatial-{seed}.pt",
         )
         print("refit", seed, epochs, flush=True)
