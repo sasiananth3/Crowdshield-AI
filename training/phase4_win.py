@@ -38,7 +38,7 @@ def loss_fn(pred: torch.Tensor, target: torch.Tensor, count_w: float = 0.05, reg
 
 
 @torch.inference_mode()
-def predict_eval(model: nn.Module, x: torch.Tensor, ids: np.ndarray, tta_flip: bool = False, batch_size: int = 16) -> np.ndarray:
+def predict_eval(model: nn.Module, x: torch.Tensor, ids: np.ndarray, tta_flip: bool = False, batch_size: int = 4) -> np.ndarray:
     model.eval()
     outs = []
     for start in range(0, len(ids), batch_size):
@@ -64,6 +64,7 @@ def train_one(
     patience: int = 25,
     lr: float = 0.002,
     wd: float = 0.01,
+    initial_state: dict | None = None,
 ):
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
@@ -75,6 +76,13 @@ def train_one(
         use_perspective=cfg.get("use_perspective", False),
     ).to(memory_format=torch.channels_last)
     nn.init.constant_(model.out[0].bias, -4.0)
+    if initial_state is not None:
+        state = dict(initial_state)
+        weight = state["proj.0.weight"]
+        if model.use_perspective and weight.shape[1] == x.shape[1]:
+            # Preserve the old predictions while adding y and y² inputs.
+            state["proj.0.weight"] = F.pad(weight, (0, 0, 0, 0, 0, 2))
+        model.load_state_dict(state)
     avg = copy.deepcopy(model).requires_grad_(False)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=200, eta_min=lr * 0.01)

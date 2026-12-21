@@ -47,7 +47,7 @@ def load_aligned(backbone: str, split: str, out_hw=(48, 64)) -> tuple[torch.Tens
     c1, c2, c3 = sample["f1"].shape[0], sample["f2"].shape[0], sample["f3"].shape[0]
     n = len(files)
     H, W = out_hw
-    x = torch.empty((n, c1 + c2 + c3, H, W), dtype=torch.float16)
+    x = torch.empty((n, c1 + c2 + c3, H, W), dtype=torch.float16, memory_format=torch.channels_last)
     y = torch.empty((n, H, W), dtype=torch.float32)
     counts = np.empty(n, dtype=np.float32)
     for i, path in enumerate(files):

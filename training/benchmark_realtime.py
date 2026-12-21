@@ -2,7 +2,7 @@
 
 Measures per-stage latency (decode, YOLOv8n+ByteTrack, density estimation,
 kinematics, forecasting, risk), sustained FPS, median/P95/P99 latency,
-alert latency, peak RAM, and VRAM (when CUDA is available).
+trigger-frame processing time (not delivery latency), peak RAM, and VRAM (when CUDA is available).
 
 Honesty guarantee: records exact device metadata (CPU vs CUDA GPU) and
 never extrapolates GPU FPS without actually running on that GPU.
@@ -153,11 +153,18 @@ def benchmark_end_to_end(
     run_density: bool = True,
     imgsz: int = 640,
     device: str = "cpu",
+    phase4: Path | None = None,
 ) -> dict:
     torch.set_num_threads(threads)
     cv2.setNumThreads(min(threads, 4))
     detector = PersonDetector(detector_path(ROOT))
-    density = DensityEstimator(density_ckpt, heads_ckpt, blend=False) if run_density else None
+    density = None
+    if run_density and phase4:
+        from ml.phase4_estimator import Phase4DensityEstimator
+
+        density = Phase4DensityEstimator(phase4, use_refit=True, device=device)
+    elif run_density:
+        density = DensityEstimator(density_ckpt, heads_ckpt, blend=False)
     motion = MotionAnalyzer()
     forecaster = create_forecaster("lstm" if forecast_ckpt.exists() else "persistence", forecast_ckpt)
     debouncer = AlertDebouncer()
@@ -187,6 +194,9 @@ def benchmark_end_to_end(
             # Detect/track (supports explicit imgsz + device)
             options = dict(classes=[0], conf=detector.confidence, imgsz=imgsz, verbose=False, device=device)
             res = detector.model.track(frame, persist=True, tracker="bytetrack.yaml", **options)[0]
+            if idx == 0:
+                # Ultralytics resets the process thread count on initial device selection.
+                torch.set_num_threads(threads)
             items = []
             if res.boxes is not None:
                 boxes = res.boxes.xyxyn.cpu().tolist()
@@ -224,10 +234,14 @@ def benchmark_end_to_end(
     finally:
         cap.release()
 
+    if not stages["total"]:
+        raise ValueError("No measured frames after warmup")
     total_stats = stats(stages["total"])
     sustained_fps = round(1000.0 / max(total_stats.get("mean_ms", 1e6), 1e-6), 2)
     out = {
-        "video": str(video_path),
+        "video": video_path.name,
+        "density_model": (phase4.name if phase4 else Path(heads_ckpt or density_ckpt).name) if run_density else None,
+        "frame_ms": stages["total"],
         "device": device,
         "threads": threads,
         "imgsz": imgsz,
@@ -235,7 +249,8 @@ def benchmark_end_to_end(
         "frames_measured": total_stats.get("n", 0),
         "sustained_fps": sustained_fps,
         "stages": {k: stats(v) for k, v in stages.items()},
-        "alert_delivery_latency_ms": stats(alert_latencies),
+        "trigger_frame_processing_ms": stats(alert_latencies),
+        "alert_delivery_latency_ms": None,
         "peak_rss_mb": round(peak_rss_mb, 1),
     }
     if device == "cuda" and torch.cuda.is_available():
@@ -251,34 +266,38 @@ def main():
     p.add_argument("--forecast", type=Path, default=ROOT / "models/forecast.pt")
     p.add_argument("--frames", type=int, default=30)
     p.add_argument("--output", type=Path, default=ROOT / "reports/realtime_benchmark.json")
+    p.add_argument("--threads", type=int, default=4, help="End-to-end CPU thread count")
+    p.add_argument("--phase4", type=Path, help="Override only the end-to-end density estimator")
+    p.add_argument("--pipeline-only", action="store_true", help="Skip standalone microbenchmarks")
     args = p.parse_args()
+    if args.threads < 1:
+        p.error("Threads must be positive")
+    if args.frames <= 2:
+        p.error("Need at least three frames including two warmup frames")
 
     hw = hardware_info()
     device = "cuda" if hw["cuda_available"] else "cpu"
     report = {
         "hardware": hw,
-        "density_thread_sweep": [
+        "density_thread_sweep": [] if args.pipeline_only else [
             benchmark_density_only(args.density, args.heads, threads=t, img_size=(384, 512), iters=8)
             for t in (1, 4, 8)
         ],
-        "density_jit_check": [
+        "density_jit_check": [] if args.pipeline_only else [
             benchmark_density_only(args.density, args.heads, threads=4, img_size=(384, 512), iters=8, use_jit=False),
             benchmark_density_only(args.density, args.heads, threads=4, img_size=(384, 512), iters=8, use_jit=True),
         ],
-        "lstm_quantization": benchmark_lstm_quantization(args.forecast),
+        "lstm_quantization": None if args.pipeline_only else benchmark_lstm_quantization(args.forecast),
         "end_to_end": [
-            benchmark_end_to_end(args.video, args.density, args.heads, args.forecast, threads=4, max_frames=args.frames, run_density=True, imgsz=640, device=device),
-            benchmark_end_to_end(args.video, args.density, args.heads, args.forecast, threads=4, max_frames=args.frames, run_density=True, imgsz=480, device=device),
-            benchmark_end_to_end(args.video, args.density, args.heads, args.forecast, threads=4, max_frames=args.frames, run_density=False, imgsz=480, device=device),
+            benchmark_end_to_end(
+                args.video, args.density, args.heads, args.forecast, threads=args.threads,
+                max_frames=args.frames, run_density=enabled, imgsz=size, device=device, phase4=args.phase4,
+            )
+            for enabled, size in ((True, 640), (True, 480), (False, 480))
         ],
     }
     if not hw["cuda_available"]:
-        report["gpu_note"] = (
-            "CUDA GPU is NOT active in this runtime (NVIDIA GeForce RTX 3050 6GB Laptop GPU "
-            "appears as Unknown in Windows PnP and PyTorch is CPU-only). All timings above are "
-            "measured honestly on CPU. To benchmark on RTX 3050, enable the NVIDIA GPU/driver, "
-            "install CUDA PyTorch, and rerun: python -m training.benchmark_realtime"
-        )
+        report["gpu_note"] = "CUDA unavailable in this runtime. Timings are CPU only."
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2))
     print(json.dumps(report, indent=2))
