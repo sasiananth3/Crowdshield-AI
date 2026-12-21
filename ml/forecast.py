@@ -47,21 +47,36 @@ class TrendForecast:
         }
 
 
-def make_lstm(input_size=1):
+def make_lstm(input_size=1, hidden_size=None, num_layers=1, dropout=0.0):
     from torch import nn
 
     class CountLSTM(nn.Module):
         def __init__(self):
             super().__init__()
-            hidden = 32 if input_size == 1 else 64
-            self.lstm = nn.LSTM(input_size, hidden, batch_first=True)
+            hidden = int(hidden_size) if hidden_size is not None else (32 if input_size == 1 else 64)
+            eff_dropout = float(dropout) if num_layers > 1 else 0.0
+            self.input_norm = nn.LayerNorm(input_size) if num_layers > 1 or hidden_size is not None else nn.Identity()
+            self.lstm = nn.LSTM(
+                input_size,
+                hidden,
+                num_layers=num_layers,
+                batch_first=True,
+                dropout=eff_dropout,
+            )
+            self.out_dropout = nn.Dropout(float(dropout)) if dropout > 0 else nn.Identity()
             self.head = (
-                nn.Linear(32, 1)
-                if input_size == 1
-                else nn.Sequential(nn.Linear(64, 32), nn.ReLU(), nn.Linear(32, 1))
+                nn.Linear(hidden, 1)
+                if input_size == 1 and num_layers == 1 and hidden_size is None
+                else nn.Sequential(
+                    nn.Linear(hidden, max(16, hidden // 2)),
+                    nn.SiLU() if hidden_size is not None else nn.ReLU(),
+                    self.out_dropout,
+                    nn.Linear(max(16, hidden // 2), 1),
+                )
             )
 
         def forward(self, x):
+            x = self.input_norm(x)
             output, _ = self.lstm(x)
             return self.head(output[:, -1]).squeeze(-1)
 
@@ -79,7 +94,12 @@ class CountForecaster(TrendForecast):
             saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
             self.config = saved["metadata"]
             self.input_size = int(self.config.get("input_size", 1))
-            self.model = make_lstm(self.input_size)
+            self.model = make_lstm(
+                self.input_size,
+                hidden_size=self.config.get("hidden_size"),
+                num_layers=int(self.config.get("num_layers", 1)),
+                dropout=float(self.config.get("dropout", 0.0)),
+            )
             self.model.load_state_dict(saved["state_dict"])
             self.model.eval()
 
@@ -121,21 +141,28 @@ class CountForecaster(TrendForecast):
             ],
             axis=1,
         )
-        if self.input_size == 5:
+        if self.input_size >= 2 and c.get("recompute_delta", self.input_size == 5):
             sequence[:, 1] = np.diff(sequence[:, 0], prepend=sequence[0, 0])
         mean = np.asarray(c.get("feature_mean", [c.get("mean")]), dtype=np.float32)
         std = np.maximum(
             np.asarray(c.get("feature_std", [c.get("std")]), dtype=np.float32), 1e-6
         )
         with torch.inference_mode():
-            pred = self.model(
+            raw = self.model(
                 torch.tensor((sequence - mean) / std, dtype=torch.float32)[None]
             ).item()
+        if c.get("residual", False):
+            target_scale = float(c.get("target_std", std[0]))
+            target_offset = float(c.get("target_mean", 0.0))
+            predicted = float(sequence[-1, 0]) + raw * target_scale + target_offset
+        else:
+            predicted = raw * float(std[0]) + float(mean[0])
         return {
             "method": "count_lstm",
             "status": "experimental",
             "horizon_seconds": c["horizon"],
-            "count": round(max(0.0, pred * float(std[0]) + float(mean[0])), 1),
+            "count": round(max(0.0, predicted), 1),
+            "residual": bool(c.get("residual", False)),
             "training_source": c.get("source", c.get("source_csv", "unspecified")),
             "feature_names": c.get("feature_names", FEATURE_NAMES),
         }

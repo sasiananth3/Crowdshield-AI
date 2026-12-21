@@ -1,8 +1,21 @@
+import os
 from pathlib import Path
 
 
+def _default_device():
+    explicit = os.getenv("CROWDSHIELD_DEVICE")
+    if explicit:
+        return explicit
+    try:
+        import torch
+
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    except Exception:
+        return "cpu"
+
+
 class PersonDetector:
-    def __init__(self, weights, confidence=0.25):
+    def __init__(self, weights, confidence=0.25, device=None, imgsz=None):
         if not Path(weights).exists():
             raise FileNotFoundError(
                 "YOLOv8 weights missing. Run: python scripts/setup_models.py"
@@ -11,10 +24,16 @@ class PersonDetector:
 
         self.model = YOLO(str(weights))
         self.confidence = confidence
+        self.device = device or _default_device()
+        self.imgsz = int(imgsz or os.getenv("CROWDSHIELD_YOLO_IMGSZ", "640"))
 
     def detect(self, frame, tracking=True):
         options = dict(
-            classes=[0], conf=self.confidence, imgsz=640, verbose=False, device="cpu"
+            classes=[0],
+            conf=self.confidence,
+            imgsz=self.imgsz,
+            verbose=False,
+            device=self.device,
         )
         if tracking:
             result = self.model.track(
