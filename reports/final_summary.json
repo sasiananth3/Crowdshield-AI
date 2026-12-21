@@ -1,0 +1,176 @@
+{
+  "branch": "perf/crowdshield-final-improvements",
+  "crowd_counting": {
+    "phase3_baseline": {
+      "n": 316,
+      "mae": 12.84982681274414,
+      "rmse": 22.480558395385742,
+      "by_count": {
+        "0-50": {
+          "n": 60,
+          "mae": 4.777121067047119,
+          "rmse": 6.396753787994385
+        },
+        "50-100": {
+          "n": 109,
+          "mae": 6.7085280418396,
+          "rmse": 8.97395133972168
+        },
+        "100-150": {
+          "n": 50,
+          "mae": 14.746539115905762,
+          "rmse": 21.03769302368164
+        },
+        "150-200": {
+          "n": 47,
+          "mae": 15.89306354522705,
+          "rmse": 20.472272872924805
+        },
+        "200-inf": {
+          "n": 50,
+          "mae": 31.167753219604492,
+          "rmse": 46.181819915771484
+        }
+      }
+    },
+    "best_in_domain": {
+      "name": "mbv2_fpn_448ch",
+      "val_mae_mean": 11.511486689249674,
+      "ens_400": {
+        "n": 316,
+        "mae": 11.154019355773926,
+        "rmse": 19.191394805908203,
+        "by_count": {
+          "0-50": {
+            "n": 60,
+            "mae": 2.8557207584381104,
+            "rmse": 4.045603275299072
+          },
+          "50-100": {
+            "n": 109,
+            "mae": 6.154787540435791,
+            "rmse": 8.394490242004395
+          },
+          "100-150": {
+            "n": 50,
+            "mae": 11.316197395324707,
+            "rmse": 16.158653259277344
+          },
+          "150-200": {
+            "n": 47,
+            "mae": 15.86469554901123,
+            "rmse": 20.723295211791992
+          },
+          "200-inf": {
+            "n": 50,
+            "mae": 27.420093536376953,
+            "rmse": 38.59621810913086
+          }
+        }
+      },
+      "ci_400_vs_phase3": [
+        0.5387666583061219,
+        2.861990314722061
+      ]
+    },
+    "best_cross_camera_mall": {
+      "name": "mbv2_fpn_s8_s16_128ch",
+      "n": 100,
+      "mae": 2.7437418556213378,
+      "rmse": 3.5575918528729265,
+      "bias": -1.2057395362854004,
+      "mean_gt": 31.13,
+      "mean_pred": 29.9242604637146,
+      "latency_mean_ms": 342.82
+    },
+    "targets_met": {
+      "mae_le_9_50": false,
+      "rmse_le_16_50": false,
+      "dense_200_le_25": false
+    }
+  },
+  "forecasting": {
+    "mall_h3_uni": {
+      "n": 386,
+      "mae": 3.025171995162964,
+      "rmse": 3.820948362350464,
+      "bias": -0.014898092485964298
+    },
+    "mall_h5_mv": {
+      "n": 384,
+      "mae": 3.5923168659210205,
+      "rmse": 4.5019917488098145,
+      "bias": -0.3654669523239136
+    },
+    "mall_h10_uni": {
+      "n": 379,
+      "mae": 3.97202205657959,
+      "rmse": 4.847109317779541,
+      "bias": 0.128423810005188
+    },
+    "mall_h10_persistence": {
+      "n": 379,
+      "mae": 4.440633296966553,
+      "rmse": 5.458164215087891,
+      "bias": 0.12401055544614792
+    },
+    "mall_h10_ci_uni_vs_persistence": [
+      0.18319698199629783,
+      0.7552169933915137
+    ],
+    "umn_h3_uni": {
+      "n": 42,
+      "mae": 3.6441164016723633,
+      "rmse": 4.501808166503906,
+      "bias": -1.3197559118270874
+    },
+    "umn_h10_uni": {
+      "n": 35,
+      "mae": 4.22018575668335,
+      "rmse": 4.849964618682861,
+      "bias": -1.740272879600525
+    }
+  },
+  "risk_assessment": {
+    "status": "unlabelled_audit_only",
+    "database": "runtime\\crowdshield.sqlite3",
+    "total_jobs": 62,
+    "completed_jobs": 14,
+    "total_samples": 8093,
+    "total_alerts": 94,
+    "total_openclaw_verifications": 0,
+    "completed_video_hours": 0.4949,
+    "note": "No ground-truth incident/non-incident labels exist in this database. Precision, Recall, F1, PR-AUC, False Alerts/hr, Missed Incident Rate, and Early Warning Lead Time remain UNVERIFIED until a labelled manifest is evaluated."
+  },
+  "realtime": {
+    "hardware": {
+      "platform": "Windows-11-10.0.26300-SP0",
+      "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+      "cpu_physical_cores": 8,
+      "cpu_logical_cores": 12,
+      "ram_total_gb": 15.7,
+      "torch_version": "2.8.0+cpu",
+      "cuda_available": false,
+      "device_name": "CPU only"
+    },
+    "density_jit_384x512_4t": {
+      "n": 8,
+      "mean_ms": 50.04,
+      "median_ms": 48.61,
+      "p95_ms": 57.03,
+      "p99_ms": 57.14,
+      "min_ms": 40.79,
+      "max_ms": 57.17,
+      "fps": 19.98,
+      "label": "density_threads4_jit",
+      "image_size": [
+        384,
+        512
+      ]
+    },
+    "end_to_end_640_full": 8.77,
+    "end_to_end_480_full": 10.38,
+    "end_to_end_480_detect_only": 17.69,
+    "gpu_note": "CUDA GPU is NOT active in this runtime (NVIDIA GeForce RTX 3050 6GB Laptop GPU appears as Unknown in Windows PnP and PyTorch is CPU-only). All timings above are measured honestly on CPU. To benchmark on RTX 3050, enable the NVIDIA GPU/driver, install CUDA PyTorch, and rerun: python -m training.benchmark_realtime"
+  }
+}
