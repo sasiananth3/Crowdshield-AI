@@ -1,0 +1,11 @@
+{
+  "status": "unlabelled_audit_only",
+  "database": "runtime\\crowdshield.sqlite3",
+  "total_jobs": 62,
+  "completed_jobs": 14,
+  "total_samples": 8093,
+  "total_alerts": 94,
+  "total_openclaw_verifications": 0,
+  "completed_video_hours": 0.4949,
+  "note": "No ground-truth incident/non-incident labels exist in this database. Precision, Recall, F1, PR-AUC, False Alerts/hr, Missed Incident Rate, and Early Warning Lead Time remain UNVERIFIED until a labelled manifest is evaluated."
+}

@@ -21,7 +21,7 @@ from ml.features import zone_inputs
 from ml.forecast import create_forecaster
 from ml.kinematics import MotionAnalyzer
 from ml.pose import PoseAnalyzer
-from ml.risk import AlertDebouncer, assess
+from ml.risk import AlertDebouncer, assess, load_adaptive_weights
 
 logger = logging.getLogger(__name__)
 
@@ -272,10 +272,20 @@ class Manager:
         pose = None
         try:
             detector = PersonDetector(detector_path(self.root))
-            density = DensityEstimator(
-                os.getenv("CROWDSHIELD_DENSITY", self.root / "models/density.pt"),
-                os.getenv("CROWDSHIELD_HEADS"),
-                blend=os.getenv("CROWDSHIELD_BLEND") == "1",
+            phase4_ckpt = os.getenv("CROWDSHIELD_PHASE4_CKPT")
+            if phase4_ckpt:
+                from ml.phase4_estimator import Phase4DensityEstimator
+
+                density = Phase4DensityEstimator(phase4_ckpt)
+            else:
+                density = DensityEstimator(
+                    os.getenv("CROWDSHIELD_DENSITY", self.root / "models/density.pt"),
+                    os.getenv("CROWDSHIELD_HEADS"),
+                    blend=os.getenv("CROWDSHIELD_BLEND") == "1",
+                )
+            weights_path = os.getenv("CROWDSHIELD_RISK_WEIGHTS")
+            adaptive_weights = (
+                load_adaptive_weights(weights_path) if weights_path else None
             )
             pose = (
                 PoseAnalyzer(self.root / "models/pose_landmarker_lite.task")
@@ -381,6 +391,7 @@ class Manager:
                         forecast,
                         density_count if fusion else None,
                         pose_score if fusion else None,
+                        weights=adaptive_weights if fusion else None,
                     )
                     entry = {
                         "density_count": density_count,

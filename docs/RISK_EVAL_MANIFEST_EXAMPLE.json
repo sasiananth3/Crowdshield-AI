@@ -1,0 +1,27 @@
+[
+  {
+    "recording": "venue_a_cam1",
+    "history": "path/to/exported_job_history_incident.json",
+    "zone": "main",
+    "incident": true,
+    "incident_start_s": 42.0,
+    "incident_end_s": 68.0,
+    "duration_s": 120.0,
+    "frames": [
+      "path/to/frame_t0.jpg",
+      "path/to/frame_t1.jpg",
+      "path/to/frame_t2.jpg"
+    ]
+  },
+  {
+    "recording": "venue_b_cam2",
+    "history": "path/to/exported_job_history_normal.json",
+    "zone": "main",
+    "incident": false,
+    "incident_start_s": null,
+    "incident_end_s": null,
+    "duration_s": 600.0,
+    "frames": []
+  }
+]
+

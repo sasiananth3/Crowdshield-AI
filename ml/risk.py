@@ -57,8 +57,40 @@ def _box_kinematic_score(motion, occupancy):
     )
 
 
+def load_adaptive_weights(path):
+    """Load validated adaptive fusion weights from a JSON artifact."""
+    import json
+    from pathlib import Path
+
+    data = json.loads(Path(path).read_text())
+    weights = data.get("weights", data)
+    required = ("density", "occupancy", "movement", "forecast")
+    if any(k not in weights for k in required):
+        raise ValueError(f"Adaptive weights JSON must contain {required}")
+    vals = {k: float(weights[k]) for k in required}
+    if any(not math.isfinite(v) or v < 0 for v in vals.values()):
+        raise ValueError("Adaptive weights must be finite and non-negative")
+    total = sum(vals.values())
+    if total <= 0:
+        raise ValueError("Adaptive weights must sum to a positive value")
+    return {
+        "density": vals["density"] / total,
+        "occupancy": vals["occupancy"] / total,
+        "movement": vals["movement"] / total,
+        "forecast": vals["forecast"] / total,
+        "bias": float(data.get("bias", 0.0)),
+        "validated": bool(data.get("validated", False)),
+    }
+
+
 def assess(
-    count, capacity, motion, forecast, density_count=None, pose_kinematic_score=None
+    count,
+    capacity,
+    motion,
+    forecast,
+    density_count=None,
+    pose_kinematic_score=None,
+    weights=None,
 ):
     motion_warning = _motion_warning(motion)
     dispersal_warning = _rapid_dispersal_warning(motion)
@@ -115,13 +147,23 @@ def assess(
             if pose_kinematic_score is None
             else min(1, max(0, pose_kinematic_score))
         )
+        w = weights or {
+            "density": 0.35,
+            "occupancy": 0.25,
+            "movement": 0.25,
+            "forecast": 0.15,
+        }
         score = round(
-            35 * min(1, max(0, density_count / capacity))
-            + 25 * density_score
-            + 25 * movement
-            + 15 * min(1, growth),
+            100.0
+            * (
+                w["density"] * min(1, max(0, density_count / capacity))
+                + w["occupancy"] * density_score
+                + w["movement"] * movement
+                + w["forecast"] * min(1, growth)
+            ),
             1,
         )
+        score = min(100.0, max(0.0, score))
     # A persistent multi-person movement warning must remain alertable even when a
     # generously configured capacity keeps the occupancy contribution low.
     if motion_warning or dispersal_warning:
@@ -156,7 +198,11 @@ def assess(
         "tier": tier,
         "reasons": reasons,
         "action": action,
-        "method": "fusion_v3" if density_count is not None else "heuristic_v2",
+        "method": (
+            ("adaptive_fusion_v4" if weights is not None else "fusion_v3")
+            if density_count is not None
+            else "heuristic_v2"
+        ),
         "alert_persistence_seconds": (
             DISPERSAL_PERSISTENCE_SECONDS
             if dispersal_warning

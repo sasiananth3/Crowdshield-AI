@@ -21,6 +21,8 @@ models/*.onnx
 models/*.part
 !models/density.pt
 !models/forecast.pt
+!models/forecast_v3_mall_h3.pt
+!models/forecast_v3_mall_h10.pt
 reports/browser-*.png
 test-results/
 tools/node-v26*/
