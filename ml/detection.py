@@ -35,12 +35,21 @@ class PersonDetector:
             verbose=False,
             device=self.device,
         )
-        if tracking:
-            result = self.model.track(
-                frame, persist=True, tracker="bytetrack.yaml", **options
-            )[0]
-        else:
-            result = self.model.predict(frame, **options)[0]
+        # Ultralytics may increase PyTorch CPU threads on first predictor setup.
+        # Keep the worker's thread budget for density and subsequent frames.
+        import torch
+
+        threads = torch.get_num_threads() if self.device == "cpu" else None
+        try:
+            if tracking:
+                result = self.model.track(
+                    frame, persist=True, tracker="bytetrack.yaml", **options
+                )[0]
+            else:
+                result = self.model.predict(frame, **options)[0]
+        finally:
+            if threads is not None and torch.get_num_threads() != threads:
+                torch.set_num_threads(threads)
         items = []
         if result.boxes is not None:
             boxes = result.boxes.xyxyn.cpu().tolist()

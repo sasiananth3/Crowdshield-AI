@@ -1,0 +1,65 @@
+{
+  "dataset": "CUHK Mall (100 evenly spaced frames, zero-shot cross-camera, NOT trained on Mall)",
+  "results": [
+    {
+      "name": "phase3_spatial",
+      "n": 100,
+      "mae": 2.922866230010986,
+      "rmse": 3.7569385800486708,
+      "bias": -1.3061593437194825,
+      "mean_gt": 31.13,
+      "mean_pred": 29.823840656280517,
+      "latency_mean_ms": 286.66
+    },
+    {
+      "name": "mbv2_s16_control",
+      "n": 100,
+      "mae": 3.746783208847046,
+      "rmse": 4.543708122578373,
+      "bias": -3.165026922225952,
+      "mean_gt": 31.13,
+      "mean_pred": 27.964973077774047,
+      "latency_mean_ms": 337.49
+    },
+    {
+      "name": "mbv2_fpn_s8_s16_128ch",
+      "n": 100,
+      "mae": 2.7437418556213378,
+      "rmse": 3.5575918528729265,
+      "bias": -1.2057395362854004,
+      "mean_gt": 31.13,
+      "mean_pred": 29.9242604637146,
+      "latency_mean_ms": 342.82
+    },
+    {
+      "name": "mbv2_fpn_s8_s16_msloss",
+      "n": 100,
+      "mae": 4.590396966934204,
+      "rmse": 5.356885907405435,
+      "bias": -4.217343454360962,
+      "mean_gt": 31.13,
+      "mean_pred": 26.912656545639038,
+      "latency_mean_ms": 343.28
+    },
+    {
+      "name": "mbv2_fpn_448ch",
+      "n": 100,
+      "mae": 5.9099213409423825,
+      "rmse": 6.684061177340319,
+      "bias": -5.647844772338868,
+      "mean_gt": 31.13,
+      "mean_pred": 25.48215522766113,
+      "latency_mean_ms": 380.26
+    },
+    {
+      "name": "mbv2_fpn_dilated",
+      "n": 100,
+      "mae": 6.455321865081787,
+      "rmse": 7.093714990247646,
+      "bias": -6.424526233673095,
+      "mean_gt": 31.13,
+      "mean_pred": 24.705473766326904,
+      "latency_mean_ms": 426.76
+    }
+  ]
+}

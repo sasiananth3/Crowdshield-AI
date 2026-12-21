@@ -1,0 +1,296 @@
+﻿{
+  "hardware": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 186 Stepping 2, GenuineIntel",
+    "cpu_physical_cores": 8,
+    "cpu_logical_cores": 12,
+    "ram_total_gb": 15.7,
+    "torch_version": "2.8.0+cpu",
+    "cuda_available": false,
+    "device_name": "CPU only"
+  },
+  "density_thread_sweep": [
+    {
+      "n": 8,
+      "mean_ms": 430.11,
+      "median_ms": 407.72,
+      "p95_ms": 517.38,
+      "p99_ms": 536.58,
+      "min_ms": 390.51,
+      "max_ms": 541.38,
+      "fps": 2.32,
+      "label": "density_threads1",
+      "image_size": [
+        384,
+        512
+      ]
+    },
+    {
+      "n": 8,
+      "mean_ms": 303.62,
+      "median_ms": 297.85,
+      "p95_ms": 341.28,
+      "p99_ms": 344.87,
+      "min_ms": 265.11,
+      "max_ms": 345.77,
+      "fps": 3.29,
+      "label": "density_threads4",
+      "image_size": [
+        384,
+        512
+      ]
+    },
+    {
+      "n": 8,
+      "mean_ms": 241.52,
+      "median_ms": 241.04,
+      "p95_ms": 279.16,
+      "p99_ms": 285.94,
+      "min_ms": 210.13,
+      "max_ms": 287.64,
+      "fps": 4.14,
+      "label": "density_threads8",
+      "image_size": [
+        384,
+        512
+      ]
+    }
+  ],
+  "density_jit_check": [
+    {
+      "n": 8,
+      "mean_ms": 119.54,
+      "median_ms": 124.6,
+      "p95_ms": 141.48,
+      "p99_ms": 142.58,
+      "min_ms": 78.55,
+      "max_ms": 142.86,
+      "fps": 8.37,
+      "label": "density_threads4",
+      "image_size": [
+        384,
+        512
+      ]
+    },
+    {
+      "n": 8,
+      "mean_ms": 50.04,
+      "median_ms": 48.61,
+      "p95_ms": 57.03,
+      "p99_ms": 57.14,
+      "min_ms": 40.79,
+      "max_ms": 57.17,
+      "fps": 19.98,
+      "label": "density_threads4_jit",
+      "image_size": [
+        384,
+        512
+      ]
+    }
+  ],
+  "lstm_quantization": {
+    "checkpoint": "C:\\final project\\Crowdshield-AI\\models\\forecast.pt",
+    "fp32": {
+      "n": 500,
+      "mean_ms": 0.7,
+      "median_ms": 0.63,
+      "p95_ms": 1.08,
+      "p99_ms": 1.57,
+      "min_ms": 0.42,
+      "max_ms": 2.4
+    },
+    "int8_dynamic": {
+      "n": 500,
+      "mean_ms": 0.99,
+      "median_ms": 0.92,
+      "p95_ms": 1.49,
+      "p99_ms": 1.72,
+      "min_ms": 0.64,
+      "max_ms": 2.65
+    },
+    "max_abs_diff": 0.0004528164863586426
+  },
+  "end_to_end": [
+    {
+      "video": "C:\\final project\\Crowdshield-AI\\data\\raw\\umn-demo.avi",
+      "device": "cpu",
+      "threads": 4,
+      "imgsz": 640,
+      "run_density": true,
+      "frames_measured": 28,
+      "sustained_fps": 8.77,
+      "stages": {
+        "decode": {
+          "n": 28,
+          "mean_ms": 0.21,
+          "median_ms": 0.2,
+          "p95_ms": 0.29,
+          "p99_ms": 0.3,
+          "min_ms": 0.18,
+          "max_ms": 0.3
+        },
+        "detect_track": {
+          "n": 28,
+          "mean_ms": 73.44,
+          "median_ms": 73.16,
+          "p95_ms": 77.15,
+          "p99_ms": 78.0,
+          "min_ms": 69.2,
+          "max_ms": 78.17
+        },
+        "density": {
+          "n": 28,
+          "mean_ms": 39.51,
+          "median_ms": 38.87,
+          "p95_ms": 44.29,
+          "p99_ms": 46.34,
+          "min_ms": 35.09,
+          "max_ms": 47.06
+        },
+        "kinematics_risk": {
+          "n": 28,
+          "mean_ms": 0.88,
+          "median_ms": 0.76,
+          "p95_ms": 1.74,
+          "p99_ms": 1.77,
+          "min_ms": 0.72,
+          "max_ms": 1.77
+        },
+        "total": {
+          "n": 28,
+          "mean_ms": 114.03,
+          "median_ms": 113.29,
+          "p95_ms": 119.66,
+          "p99_ms": 121.14,
+          "min_ms": 108.85,
+          "max_ms": 121.37
+        }
+      },
+      "alert_delivery_latency_ms": {
+        "n": 0
+      },
+      "peak_rss_mb": 437.3
+    },
+    {
+      "video": "C:\\final project\\Crowdshield-AI\\data\\raw\\umn-demo.avi",
+      "device": "cpu",
+      "threads": 4,
+      "imgsz": 480,
+      "run_density": true,
+      "frames_measured": 28,
+      "sustained_fps": 10.38,
+      "stages": {
+        "decode": {
+          "n": 28,
+          "mean_ms": 0.23,
+          "median_ms": 0.21,
+          "p95_ms": 0.35,
+          "p99_ms": 0.44,
+          "min_ms": 0.19,
+          "max_ms": 0.45
+        },
+        "detect_track": {
+          "n": 28,
+          "mean_ms": 55.45,
+          "median_ms": 54.68,
+          "p95_ms": 61.15,
+          "p99_ms": 65.88,
+          "min_ms": 51.31,
+          "max_ms": 67.61
+        },
+        "density": {
+          "n": 28,
+          "mean_ms": 39.76,
+          "median_ms": 39.19,
+          "p95_ms": 44.81,
+          "p99_ms": 54.36,
+          "min_ms": 33.25,
+          "max_ms": 57.42
+        },
+        "kinematics_risk": {
+          "n": 28,
+          "mean_ms": 0.86,
+          "median_ms": 0.75,
+          "p95_ms": 1.64,
+          "p99_ms": 1.71,
+          "min_ms": 0.7,
+          "max_ms": 1.73
+        },
+        "total": {
+          "n": 28,
+          "mean_ms": 96.3,
+          "median_ms": 94.86,
+          "p95_ms": 104.01,
+          "p99_ms": 121.06,
+          "min_ms": 88.05,
+          "max_ms": 126.89
+        }
+      },
+      "alert_delivery_latency_ms": {
+        "n": 0
+      },
+      "peak_rss_mb": 445.0
+    },
+    {
+      "video": "C:\\final project\\Crowdshield-AI\\data\\raw\\umn-demo.avi",
+      "device": "cpu",
+      "threads": 4,
+      "imgsz": 480,
+      "run_density": false,
+      "frames_measured": 28,
+      "sustained_fps": 17.69,
+      "stages": {
+        "decode": {
+          "n": 28,
+          "mean_ms": 0.22,
+          "median_ms": 0.21,
+          "p95_ms": 0.25,
+          "p99_ms": 0.34,
+          "min_ms": 0.18,
+          "max_ms": 0.37
+        },
+        "detect_track": {
+          "n": 28,
+          "mean_ms": 56.02,
+          "median_ms": 55.85,
+          "p95_ms": 60.13,
+          "p99_ms": 64.2,
+          "min_ms": 52.12,
+          "max_ms": 65.64
+        },
+        "density": {
+          "n": 28,
+          "mean_ms": 0.0,
+          "median_ms": 0.0,
+          "p95_ms": 0.0,
+          "p99_ms": 0.0,
+          "min_ms": 0.0,
+          "max_ms": 0.0
+        },
+        "kinematics_risk": {
+          "n": 28,
+          "mean_ms": 0.29,
+          "median_ms": 0.29,
+          "p95_ms": 0.35,
+          "p99_ms": 0.38,
+          "min_ms": 0.25,
+          "max_ms": 0.39
+        },
+        "total": {
+          "n": 28,
+          "mean_ms": 56.52,
+          "median_ms": 56.39,
+          "p95_ms": 60.73,
+          "p99_ms": 64.73,
+          "min_ms": 52.6,
+          "max_ms": 66.12
+        }
+      },
+      "alert_delivery_latency_ms": {
+        "n": 0
+      },
+      "peak_rss_mb": 442.9
+    }
+  ],
+  "gpu_note": "CUDA GPU is NOT active in this runtime (NVIDIA GeForce RTX 3050 6GB Laptop GPU appears as Unknown in Windows PnP and PyTorch is CPU-only). All timings above are measured honestly on CPU. To benchmark on RTX 3050, enable the NVIDIA GPU/driver, install CUDA PyTorch, and rerun: python -m training.benchmark_realtime"
+}

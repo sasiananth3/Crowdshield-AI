@@ -1,0 +1,27 @@
+﻿{
+  "dataset": "CUHK Mall Dataset (zero-shot cross-camera, NOT trained on Mall)",
+  "resolution": "640x480",
+  "indices_count": 100,
+  "results": [
+    {
+      "name": "phase3_spatial",
+      "n": 100,
+      "mae": 2.922866230010986,
+      "rmse": 3.7569385800486708,
+      "bias": -1.3061593437194825,
+      "mean_gt": 31.13,
+      "mean_pred": 29.823840656280517,
+      "latency_mean_ms": 137.81
+    },
+    {
+      "name": "phase4_mbv2_fpn_448ch",
+      "n": 100,
+      "mae": 5.9099213409423825,
+      "rmse": 6.684061177340319,
+      "bias": -5.647844772338868,
+      "mean_gt": 31.13,
+      "mean_pred": 25.48215522766113,
+      "latency_mean_ms": 162.75
+    }
+  ]
+}
