@@ -1,0 +1,6 @@
+{
+  "step": "04_selection_decision",
+  "selected_recipe": "retain_phase4_mbv2_fpn_448ch",
+  "reason": "No Phase 5 candidate simultaneously improved mean validation RMSE without worsening overall or 200+ validation MAE.",
+  "test_set_reused": false
+}
