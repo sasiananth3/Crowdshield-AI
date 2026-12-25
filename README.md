@@ -1,5 +1,18 @@
 # CrowdShield AI
 
+## Phase 4 crowd counting (default)
+
+Run `python start.py` after setup. New video jobs use the bundled
+`models/phase4/mbv2_fpn_448ch.pt` with three refitted heads and flip averaging.
+Torchvision may download pretrained MobileNetV2 weights on first use.
+The [Phase 4 report](reports/phase4_density_partial.json) records 11.15 MAE
+and 19.19 RMSE on 316 ShanghaiTech Part B images.
+
+Set `CROWDSHIELD_PHASE4_CKPT` to select another Phase 4 bundle. This takes
+priority over legacy settings. Setting it to an empty string or supplying
+`CROWDSHIELD_DENSITY` or `CROWDSHIELD_HEADS` alone selects the older loader.
+To restore the default, unset all three variables and restart the server.
+
 ## Phase 3 crowd counting
 
 **Phase 3 is included on `main` and runs on request.** It estimates the number
@@ -42,7 +55,7 @@ from the repository root with the spatial heads enabled.
 **Windows PowerShell**
 
 ```powershell
-Remove-Item Env:CROWDSHIELD_DENSITY -ErrorAction SilentlyContinue
+Remove-Item Env:CROWDSHIELD_PHASE4_CKPT, Env:CROWDSHIELD_DENSITY -ErrorAction SilentlyContinue
 $env:CROWDSHIELD_HEADS = "models/spatial.pt"
 $env:CROWDSHIELD_BLEND = "0"
 python start.py
@@ -51,11 +64,11 @@ python start.py
 **Linux or macOS**
 
 ```sh
-unset CROWDSHIELD_DENSITY
+unset CROWDSHIELD_PHASE4_CKPT CROWDSHIELD_DENSITY
 CROWDSHIELD_HEADS=models/spatial.pt CROWDSHIELD_BLEND=0 .venv/bin/python scripts/run.py
 ```
 
-Without these overrides the app uses the original checkpoint. Check
+Without these overrides the app uses Phase 4. Check
 `density_estimate` in the history of a new video job. The dashboard's Evaluation
 tab shows the original saved density report. YOLO detections and incident
 alerts have separate evaluation requirements.
@@ -218,7 +231,8 @@ kinematics**, not a validated pose-behavior classifier.
 |---|---:|---:|---|
 | [Phase 3 spatial heads](reports/phase3_runtime.json) | **12.85** | **22.48** | Whole-image count on ShanghaiTech Part B |
 | [Phase 2 blend](reports/phase3.json) | 17.15 | 32.20 | Same 316 test images |
-| Original MobileNetV2 + density head (app default) | 19.59 | 33.52 | People per ShanghaiTech Part B image |
+| [Phase 4 (app default)](reports/phase4_density_partial.json) | **11.15** | **19.19** | Same 316 test images |
+| Original MobileNetV2 + density head | 19.59 | 33.52 | People per ShanghaiTech Part B image |
 | Training-mean count baseline | 71.42 | 95.22 | Sanity check, **not a reference-paper reproduction** |
 | Count LSTM | 4.43 | 4.99 | Forecast of YOLO-derived pseudo-counts on one UMN demonstration |
 | Persistence forecast baseline | 3.67 | 5.38 | Same chronological holdout as the LSTM |

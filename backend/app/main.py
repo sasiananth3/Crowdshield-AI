@@ -24,6 +24,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from backend.app.density_config import density_checkpoint
 from backend.app.store import Store
 from backend.app.worker import Manager
 from ml.detection import detector_path
@@ -135,9 +136,7 @@ def create_app(runtime=None):
             "mode": "local_research_prototype",
             "models": {
                 "detector": detector_path(ROOT).exists(),
-                "density": Path(
-                    os.getenv("CROWDSHIELD_DENSITY", ROOT / "models/density.pt")
-                ).exists(),
+                "density": density_checkpoint(ROOT)[0].is_file(),
                 "forecast": Path(
                     os.getenv("CROWDSHIELD_FORECAST", ROOT / "models/forecast.pt")
                 ).exists(),

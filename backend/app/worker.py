@@ -14,6 +14,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from backend.app.density_config import density_checkpoint
 from ml.alert_verifier import OpenClawAlertVerifier, infer_alert_type
 from ml.density import DensityEstimator
 from ml.detection import PersonDetector, detector_path
@@ -272,14 +273,14 @@ class Manager:
         pose = None
         try:
             detector = PersonDetector(detector_path(self.root))
-            phase4_ckpt = os.getenv("CROWDSHIELD_PHASE4_CKPT")
-            if phase4_ckpt:
+            checkpoint, use_phase4 = density_checkpoint(self.root)
+            if use_phase4:
                 from ml.phase4_estimator import Phase4DensityEstimator
 
-                density = Phase4DensityEstimator(phase4_ckpt)
+                density = Phase4DensityEstimator(checkpoint)
             else:
                 density = DensityEstimator(
-                    os.getenv("CROWDSHIELD_DENSITY", self.root / "models/density.pt"),
+                    checkpoint,
                     os.getenv("CROWDSHIELD_HEADS"),
                     blend=os.getenv("CROWDSHIELD_BLEND") == "1",
                 )
