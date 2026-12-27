@@ -160,6 +160,27 @@ function Trend({ history }) {
   );
 }
 
+function TestMetrics({ scores }) {
+  return (
+    <div className="metric-pair">
+      <div>
+        <span>Test MAE</span>
+        <strong>
+          {fmt(scores.mae, 2)}
+        </strong>
+        <small>people / image</small>
+      </div>
+      <div>
+        <span>Test RMSE</span>
+        <strong>
+          {fmt(scores.rmse, 2)}
+        </strong>
+        <small>people / image</small>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [tab, setTab] = useState("Overview"),
     [health, setHealth] = useState(null),
@@ -1034,9 +1055,27 @@ export default function App() {
             <div className="evaluation-grid">
               <section className="panel">
                 <div className="panel-heading">
-                  <h2>Density-model evaluation</h2>
+                  <h2>Phase 4 crowd counting</h2>
+                  <Badge value="Default" />
+                </div>
+                <div className="evaluation-body">
+                  {evaluation.phase4?.held_out_test ? (
+                    <>
+                      <h3>{evaluation.phase4.dataset}</h3>
+                      <p>{evaluation.phase4.held_out_test.n} test images</p>
+                      <TestMetrics scores={evaluation.phase4.held_out_test} />
+                      <p>Saved benchmark for {evaluation.phase4.model} · three-head ensemble</p>
+                    </>
+                  ) : (
+                    <p>Phase 4 benchmark unavailable.</p>
+                  )}
+                </div>
+              </section>
+              <section className="panel">
+                <div className="panel-heading">
+                  <h2>Original crowd counting model</h2>
                   <Badge
-                    value={evaluation.density ? "Measured" : "Not trained"}
+                    value={evaluation.density ? "Baseline" : "Unavailable"}
                   />
                 </div>
                 <div className="evaluation-body">
@@ -1048,22 +1087,7 @@ export default function App() {
                         {evaluation.density.validation_images} validation ·{" "}
                         {evaluation.density.test_images} test images
                       </p>
-                      <div className="metric-pair">
-                        <div>
-                          <span>Test MAE</span>
-                          <strong>
-                            {fmt(evaluation.density.held_out_test.mae, 2)}
-                          </strong>
-                          <small>people / image</small>
-                        </div>
-                        <div>
-                          <span>Test RMSE</span>
-                          <strong>
-                            {fmt(evaluation.density.held_out_test.rmse, 2)}
-                          </strong>
-                          <small>people / image</small>
-                        </div>
-                      </div>
+                      <TestMetrics scores={evaluation.density.held_out_test} />
                       <p>
                         MobileNetV2 frozen features + trained dilated head.{" "}
                         {evaluation.density.epochs} epochs.
@@ -1076,8 +1100,7 @@ export default function App() {
                     </>
                   ) : (
                     <p>
-                      Run the density training script to produce measured
-                      results.
+                      Original benchmark unavailable.
                     </p>
                   )}
                 </div>

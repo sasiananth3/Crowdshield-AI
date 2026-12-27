@@ -70,7 +70,7 @@ CROWDSHIELD_HEADS=models/spatial.pt CROWDSHIELD_BLEND=0 .venv/bin/python scripts
 
 Without these overrides the app uses Phase 4. Check
 `density_estimate` in the history of a new video job. The dashboard's Evaluation
-tab shows the original saved density report. YOLO detections and incident
+tab shows the Phase 4 and original density benchmarks separately. YOLO detections and incident
 alerts have separate evaluation requirements.
 
 ## Project overview

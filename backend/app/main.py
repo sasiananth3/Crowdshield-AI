@@ -153,6 +153,20 @@ def create_app(runtime=None):
         for name in ["density", "forecast"]:
             path = ROOT / f"reports/{name}_evaluation.json"
             output[name] = json.loads(path.read_text()) if path.exists() else None
+        output["phase4"] = None
+        try:
+            report = json.loads((ROOT / "reports/phase4_density_partial.json").read_text())
+            for model in report["completed_models"]:
+                if model["name"] == "mbv2_fpn_448ch":
+                    output["phase4"] = {
+                        "dataset": report["dataset"],
+                        "model": model["name"],
+                        "held_out_test": model["ens_400"],
+                    }
+                    break
+        except (OSError, ValueError, KeyError, TypeError):
+            # A missing or incomplete benchmark must not hide the other reports.
+            pass
         return output
 
     @app.post("/api/videos", status_code=201)
