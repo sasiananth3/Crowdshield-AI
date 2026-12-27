@@ -38,6 +38,8 @@ def run():
                     int(i + 1),
                 )
             )
+            if len(rows) % 20 == 0:
+                print(start, len(rows), flush=True)
         return rows
 
     cal = collect(0)

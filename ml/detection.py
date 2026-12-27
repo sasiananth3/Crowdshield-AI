@@ -34,6 +34,18 @@ class PersonDetector:
         self.imgsz = int(imgsz or os.getenv("CROWDSHIELD_YOLO_IMGSZ", "640"))
 
     def detect(self, frame, tracking=True):
+        # Ultralytics initializes the device lazily on its first predict/track.
+        # Keep that step from increasing CPU threads for the downstream FPN.
+        import torch
+
+        before = torch.get_num_threads()
+        try:
+            return self._detect(frame, tracking)
+        finally:
+            if torch.get_num_threads() != before:
+                torch.set_num_threads(before)
+
+    def _detect(self, frame, tracking):
         options = dict(
             classes=[0],
             conf=self.confidence,

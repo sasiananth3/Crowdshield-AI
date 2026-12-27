@@ -1,5 +1,9 @@
 # CrowdShield AI
 
+[Integrated research deployment, camera settings, API and test evidence](docs/INTEGRATED.md) · [Reproduced counting and forecasting plots](reports/comparison.svg)
+
+Run locally with authorized data. Recorded-video tests passed. Camera transport tests use fixtures. Field performance, incident accuracy and target hardware remain unverified.
+
 ## Phase 4 crowd counting (default)
 
 Run `python start.py` after setup. New video jobs use the bundled
@@ -92,7 +96,7 @@ Install **Python 3.12**, **Node.js 22 or newer**, and Git. Allow several GB of f
 disk space for dependencies. First-time setup needs internet; processing is local.
 
 ```bash
-git clone https://github.com/sasiananth3/Crowdshield-AI.git
+git clone -b integration/live-research https://github.com/sasiananth3/Crowdshield-AI.git
 cd Crowdshield-AI
 ```
 
@@ -121,7 +125,7 @@ python3.12 scripts/bootstrap.py
 
 Open **http://127.0.0.1:8000**. API documentation is at
 **http://127.0.0.1:8000/docs**. Keep the terminal running.
-The application is deliberately bound to localhost, with no public deployment or
+The application binds to localhost with optional operator and viewer
 authentication. Do not expose it to a network without a security review.
 
 Setup creates a local virtual environment, installs CPU inference dependencies,
@@ -134,9 +138,7 @@ are included, so **retraining is not required to demonstrate the project**.
 OpenClaw can provide a second opinion only after the local risk engine has produced
 a persistent candidate warning. It receives up to three recent frames with the
 reviewed zone outlined, plus counts, motion features, forecast and rule reasons.
-It cannot change the risk tier. A clear rejection at 85% confidence or higher
-suppresses the popup; an inconclusive, malformed, timed-out or failed review keeps
-the original warning. Every requested review, including a rejection, is retained
+Local alerts are stored before advisory review. A rejection cannot remove the warning. Every requested review, including a rejection, is retained
 in the `alert_verifications` audit table. Every displayed warning also retains its
 annotated event frame under `runtime/jobs/<job-id>/alerts/` and shows that frame in
 the popup and alert history.
@@ -169,7 +171,7 @@ following optional environment settings are read when CrowdShield starts:
 |---|---|---|
 | `CROWDSHIELD_OPENCLAW_MODEL` | `openrouter/free` | OpenClaw provider/model reference |
 | `CROWDSHIELD_OPENCLAW_TIMEOUT_SECONDS` | `45` | Per-candidate review timeout (5-180 seconds) |
-| `CROWDSHIELD_OPENCLAW_REJECT_CONFIDENCE` | `0.85` | Minimum confidence required to suppress a popup (0.5-1.0) |
+| `CROWDSHIELD_OPENCLAW_REJECT_CONFIDENCE` | `0.85` | Advisory rejection threshold (0.5-1.0) |
 | `CROWDSHIELD_OPENCLAW_COMMAND` | discovered from `PATH` | Optional explicit OpenClaw executable path |
 
 The free router may choose different underlying vision-capable models across
@@ -216,11 +218,10 @@ that the footage is dangerous.
 | Behavioral signals | Track-local speed, stalling, direction reversals and short-window rapid-dispersal heuristics; optional body-only MediaPipe landmarks |
 | Temporal model | Trained 8-sample-input / 3-second-horizon count LSTM, with persistence and linear baselines |
 | Fusion and warnings | Explicit occupancy/motion/forecast heuristic, four tiers, persistence and cooldown filters; optional OpenClaw/OpenRouter second opinion |
-| Backend and storage | FastAPI REST/WebSocket API, a bounded CPU worker, SQLite analyses and acknowledged alerts |
+| Backend and storage | FastAPI REST/WebSocket API, bounded background workers, SQLite analyses and acknowledged alerts |
 | Dashboard | Video upload, overlays, zones, trends, warnings, results, provenance and CSV export |
 
-Recorded-video processing is implemented. Webcam/RTSP streams, multi-camera
-aggregation, audio/device sensing, a trained pushing/falling classifier, venue
+The worker supports recorded video and configured webcam/RTSP streams with independent per-camera tracking. Cross-camera identity aggregation, audio/device sensing, a trained pushing/falling classifier, venue
 calibration, and automatic physical actions are not implemented. Pose landmarks
 are shown when available; the risk score currently uses **bounding-box trajectory
 kinematics**, not a validated pose-behavior classifier.
@@ -261,6 +262,7 @@ Full metrics, exact density split filenames, and limitations are in
 |---|---|---|
 | [ShanghaiTech Part B](https://github.com/desenzhou/ShanghaiTechDataset) | Density training/validation/test | Yes: official archive, only Part B extracted |
 | [UMN academic demonstration](https://mha.cs.umn.edu/proj_events.shtml) | Functional video test and count pseudo-labels | Yes: university AVI, not claimed as a labelled incident benchmark |
+| [CUHK Mall](https://personal.ie.cuhk.edu.hk/~ccloy/downloads_mall_dataset.html) | Research-only camera transfer and calibration | Yes, manual counts and images |
 | [COCO](https://cocodataset.org/) | Provenance of official pretrained detector | Weights only; dataset not downloaded or fine-tuned |
 
 Raw datasets and uploaded footage are excluded from Git. Download directly from
@@ -375,8 +377,7 @@ or anonymized**. Uploads, frames, trajectories, counts and alerts stay in the lo
 When enabled, up to three candidate frames are sent through OpenClaw to OpenRouter
 and its selected upstream provider; read their current privacy and retention terms
 before use. Displayed alert snapshots and the project-local OpenClaw credential
-profile remain under `runtime/`; protect that directory. There is no automatic
-local retention/deletion policy. Only process
+profile remain under `runtime/`; protect that directory. Use the history delete control or offline retention command in the integration guide. Backups have separate retention. Only process
 authorized footage. Never commit `runtime/` or publish raw data accidentally.
 
 Before claiming improved accuracy: reproduce an appropriate paper baseline on the

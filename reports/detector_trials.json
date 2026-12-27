@@ -1,0 +1,22 @@
+{
+  "size": 480,
+  "clip": "umn-demo.avi",
+  "warmup": 3,
+  "results": [
+    {
+      "weights": "models/yolov8n.pt",
+      "device": "cpu",
+      "frames": 30,
+      "detector_tracker_fps": 3.8944014448564674,
+      "p95_ms": 665.7301055499142
+    },
+    {
+      "weights": "models/yolo11n.pt",
+      "device": "cpu",
+      "frames": 30,
+      "detector_tracker_fps": 3.705306718198452,
+      "p95_ms": 886.6630311001231
+    }
+  ],
+  "annotation_set": null
+}
