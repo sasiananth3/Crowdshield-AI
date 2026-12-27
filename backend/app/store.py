@@ -14,6 +14,7 @@ class Store:
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS samples (id INTEGER PRIMARY KEY, job_id TEXT, timestamp REAL, data TEXT);
+            CREATE INDEX IF NOT EXISTS samples_by_job ON samples(job_id,timestamp);
             CREATE TABLE IF NOT EXISTS alerts (id TEXT PRIMARY KEY, job_id TEXT, data TEXT, acknowledged INTEGER DEFAULT 0);
             CREATE TABLE IF NOT EXISTS alert_verifications (id TEXT PRIMARY KEY, job_id TEXT, data TEXT NOT NULL);
         """)
@@ -43,10 +44,10 @@ class Store:
     def history(self, job_id):
         with self.lock:
             rows = self.db.execute(
-                "SELECT data FROM samples WHERE job_id=? ORDER BY timestamp LIMIT 10000",
+                "SELECT data FROM samples WHERE job_id=? ORDER BY timestamp DESC LIMIT 10000",
                 (job_id,),
             ).fetchall()
-        return [json.loads(row[0]) for row in rows]
+        return [json.loads(row[0]) for row in reversed(rows)]
 
     def add_alert(self, alert):
         with self.lock, self.db:
@@ -97,6 +98,11 @@ class Store:
                 ),
             )
 
+            self.db.execute(
+                "UPDATE alerts SET data=json_set(data,'$.verification',json(?)) WHERE id=?",
+                (json.dumps(verification["verification"]), verification["id"]),
+            )
+
     def alert_verifications(self, job_id=None):
         with self.lock:
             if job_id:
@@ -109,6 +115,31 @@ class Store:
                     "SELECT data FROM alert_verifications ORDER BY rowid DESC LIMIT 200"
                 ).fetchall()
         return [json.loads(row[0]) for row in rows]
+
+    def received(self, alert_id):
+        import time
+
+        with self.lock, self.db:
+            row = self.db.execute(
+                "SELECT data FROM alerts WHERE id=?", (alert_id,)
+            ).fetchone()
+            if not row:
+                return None
+            alert = json.loads(row[0])
+            if "captured_unix" in alert and "delivery_ms" not in alert:
+                alert["delivery_ms"] = round(
+                    (time.time() - alert["captured_unix"]) * 1000, 1
+                )
+                self.db.execute(
+                    "UPDATE alerts SET data=? WHERE id=?", (json.dumps(alert), alert_id)
+                )
+            return alert.get("delivery_ms")
+
+    def remove_job(self, job_id):
+        with self.lock, self.db:
+            for table in ("samples", "alerts", "alert_verifications"):
+                self.db.execute(f"DELETE FROM {table} WHERE job_id=?", (job_id,))
+            self.db.execute("DELETE FROM jobs WHERE id=?", (job_id,))
 
     def close(self):
         with self.lock:

@@ -29,3 +29,4 @@ tools/node-v26*/
 tools/openclaw/
 *.zip
 .DS_Store
+data/private/

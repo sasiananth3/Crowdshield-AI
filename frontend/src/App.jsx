@@ -38,6 +38,8 @@ const recordedAt = (value) =>
   value ? new Date(value).toLocaleString() : "Recorded time unavailable";
 const verificationNote = (alert) => {
   const verification = alert.verification;
+  if (verification?.status === "rejected") return "Reviewer disagreed · warning retained";
+  if (verification?.status === "pending") return "Advisory review pending";
   if (verification?.status === "confirmed") {
     return `OpenClaw verified (${Math.round(Number(verification.confidence || 0) * 100)}% confidence) - operator review required`;
   }
@@ -182,6 +184,13 @@ function TestMetrics({ scores }) {
 }
 
 export default function App() {
+  const [cameras,setCameras]=useState([]);
+  const [tiers,setTiers]=useState("35,60,80");
+  const [offset,setOffset]=useState(0);
+  const [prior,setPrior]=useState(0);
+  const [persist,setPersist]=useState("");
+  const [sampleRate,setSampleRate]=useState(2);
+  const [width,setWidth]=useState(640);
   const [tab, setTab] = useState("Overview"),
     [health, setHealth] = useState(null),
     [jobs, setJobs] = useState([]),
@@ -219,6 +228,11 @@ export default function App() {
         );
     nextAlerts.forEach((alert) => knownAlertIds.current.add(alert.id));
     if (!fresh.length) return;
+    if (!initialSync) {
+      for (const alert of fresh) {
+        requestAnimationFrame(()=>post(`/api/alerts/${alert.id}/received`).catch(()=>{}));
+      }
+    }
     setAlertQueue((current) => {
       const queued = new Set(current.map((alert) => alert.id));
       // The API returns newest first. Queue oldest first so simultaneous alerts
@@ -248,12 +262,14 @@ export default function App() {
     let active = true;
     const refresh = async () => {
       try {
-        const [h, j, e] = await Promise.all([
+        const [h, j, e, c] = await Promise.all([
           api("/api/health"),
           api("/api/jobs"),
           api("/api/evaluation"),
+          api("/api/cameras"),
         ]);
         if (active) {
+          setCameras(c);
           setHealth(h);
           setJobs(j);
           setEvaluation(e);
@@ -321,7 +337,7 @@ export default function App() {
           if (active) setError(e.message);
         });
     refresh();
-    const timer = setInterval(refresh, 1500);
+    const timer = setInterval(refresh, 750);
     return () => {
       active = false;
       clearInterval(timer);
@@ -339,6 +355,7 @@ export default function App() {
     }
   }
   function selectJob(j) {
+    setVerifyAlerts(false);
     setJob(j);
     setHistory([]);
     setAlerts([]);
@@ -368,6 +385,10 @@ export default function App() {
       )
         throw new Error("Reference capacity must be a positive whole number.");
       const base = {
+        thresholds: tiers.split(",").map(Number),
+        density_offset: Number(offset),
+        density_prior: Number(prior),
+        persistence_s: persist ? Number(persist) : null,
         capacity: capacity ? Number(capacity) : null,
         area_m2: area ? Number(area) : null,
       };
@@ -414,7 +435,7 @@ export default function App() {
         await post(`/api/jobs/${job.id}/start`, {
           zones: z,
           enable_pose: pose,
-          sample_fps: 2,
+          sample_fps: Number(sampleRate),
           forecast_mode: forecastMode,
           verify_alerts: verifyAlerts,
         }),
@@ -423,6 +444,7 @@ export default function App() {
   }
   const nav = [
     ["Overview", LayoutDashboard],
+    ["Cameras", Activity],
     ["Analyses", Video],
     ["Alerts", Bell],
     ["Evaluation", BarChart3],
@@ -468,9 +490,9 @@ export default function App() {
             <span>Local processing</span>
           </div>
           <p>
-            Video stays on this computer.
+            Local by default.
             <br />
-            No cloud inference service.
+            Optional reviews share frames.
           </p>
           <div className="operator">
             <div className="avatar">CS</div>
@@ -496,7 +518,7 @@ export default function App() {
           </div>
           <div className="connection">
             <span className={connected ? "status-dot online" : "status-dot"} />
-            {connected ? "Backend connected" : "Backend offline"}
+            <span>{connected ? "Backend connected" : "Backend offline"}</span>
             <span className="divider" />
             <ShieldCheck size={17} />
             Local research
@@ -517,7 +539,7 @@ export default function App() {
                       ? "Alert center"
                       : tab === "Evaluation"
                         ? "Model evaluation"
-                        : "Dataset registry"}
+                        : tab === "Cameras" ? "Camera wall" : "Dataset registry"}
               </h1>
               <p>
                 {tab === "Overview"
@@ -624,7 +646,7 @@ export default function App() {
                       <Video size={18} />
                       <h2>Video observation</h2>
                     </div>
-                    <Badge value={job?.status} />
+                    <small>{job?.density_model || health?.density_model}</small><Badge value={job?.status} />
                   </div>
                   <div
                     className="video-stage"
@@ -636,14 +658,14 @@ export default function App() {
                   >
                     {job ? (
                       <>
-                        <img
+                        {job.camera && (!latest || job.stream!=="online") ? <strong>{job.camera} · {job.stream}</strong> : <img
                           src={`/api/jobs/${job.id}/frame?heatmap=${heatmap}&t=${latest?.timestamp ?? 0}`}
                           alt={
                             heatmap
                               ? "Experimental density-map overlay"
                               : "Video frame with person detections"
                           }
-                        />
+                        />}
                         <div className="video-tag">
                           <span
                             className={
@@ -654,7 +676,7 @@ export default function App() {
                         </div>
                         <div className="video-time">
                           {stamp(latest?.timestamp)} /{" "}
-                          {stamp(job.duration_seconds)}
+                          {job.camera ? job.stream : stamp(job.duration_seconds)}
                         </div>
                       </>
                     ) : (
@@ -706,11 +728,11 @@ export default function App() {
                   <div className="video-footer">
                     <span>
                       <Cpu size={14} />
-                      CPU inference · sampled at 2 fps
+                      {job?.device || "Inference"} · {job?.sample_fps || sampleRate} requested FPS
                     </span>
                     <span>
                       {running
-                        ? "Processing recorded video"
+                        ? job.camera ? job.stream : "Processing recorded video"
                         : job?.status === "completed"
                           ? "Analysis complete"
                           : "Awaiting analysis"}
@@ -725,6 +747,15 @@ export default function App() {
                     </div>
                   </div>
                   <div className="config-body">
+                    <details>
+                      <summary>Sampling and alert settings</summary>
+                      <label>Samples per second<input type="number" min=".5" max="30" step=".5" disabled={running} value={sampleRate} onChange={e=>setSampleRate(e.target.value)}/></label>
+                      <label>Zone density correction (people)<input type="number" min="-1000" max="1000" step=".1" disabled={running} value={offset} onChange={e=>setOffset(e.target.value)}/></label>
+                      <label>Density weight before adjustment<input type="number" min="0" max="1" step=".05" disabled={running} value={prior} onChange={e=>setPrior(e.target.value)}/></label>
+                      <label>Moderate, high, critical scores<input value={tiers} disabled={running} onChange={e=>setTiers(e.target.value)}/></label>
+                      <label>Persistence in seconds<input type="number" min=".5" max="60" step=".5" placeholder="Automatic" disabled={running} value={persist} onChange={e=>setPersist(e.target.value)}/></label>
+                      <p>Experimental. Zero density weight keeps detector-only occupancy.</p>
+                    </details>
                     <label>
                       Zone name
                       <input
@@ -828,7 +859,7 @@ export default function App() {
                     <p className="field-help">
                       {health?.alert_verifier?.available &&
                       health?.alert_verifier?.configured
-                        ? "Reviews only debounced warning candidates. Up to three marked video frames are sent to the configured OpenRouter model. Provider failures retain the original warning."
+                        ? "Advisory review cannot suppress warnings. Up to three marked video frames are sent to the configured OpenRouter model. Provider failures retain the original warning."
                         : health?.alert_verifier?.available
                           ? "OpenClaw is installed but its project-local authentication has not been verified. Run python scripts/configure_openclaw.py, then restart CrowdShield."
                           : "OpenClaw CLI is not detected. Install and configure it, then restart CrowdShield to enable external verification."}
@@ -916,7 +947,13 @@ export default function App() {
                           <div className="risk-track">
                             <div style={{ width: `${z.risk.score || 0}%` }} />
                           </div>
-                          <p>{z.risk.reasons[0]}</p>
+                          {z.signals && <>
+                            <p>Estimate {fmt(z.signals.estimated_count,1)} · {z.signals.reliability}</p>
+                            <p>Entered {z.signals.entered} · Exited {z.signals.exited} · Velocity ({fmt(z.signals.vx,2)}, {fmt(z.signals.vy,2)}) frame units/s</p>
+                            <p>Linear trend · 3 s {fmt(z.signals.trend_forecasts_s["3"],1)} · 10 s {fmt(z.signals.trend_forecasts_s["10"],1)}</p>
+                          </>}
+                          <p>{z.risk.reasons.join(" · ")}</p>
+                          {z.risk.contributions && <small>{Object.entries(z.risk.contributions).map(([k,v])=>k+" "+fmt(v,1)).join(" · ")} points</small>}
                           <small>
                             {z.forecast.method.replaceAll("_", " ")} ·{" "}
                             {z.forecast.status}
@@ -978,6 +1015,38 @@ export default function App() {
               </div>
             </>
           )}
+          {tab === "Cameras" && <>
+            <section className="panel">
+              <div className="panel-heading"><h2>Configured sources</h2>
+                <label>Maximum width <select value={width} onChange={e=>setWidth(Number(e.target.value))}>
+                  {[320,480,640,960,1280,1920].map(w=><option key={w}>{w}</option>)}
+                </select></label>
+              </div>
+              <div className="evaluation-body">
+                <p>Capture to first dashboard receipt · P95 {fmt(health?.delivery?.p95_ms,0)} ms · {health?.delivery?.n || 0} receipts</p>
+                <p>{health?.density_model} · CPU {health?.runtime?.cpu_percent}% · Process {health?.runtime?.rss_mb} MB · GPU {health?.runtime?.cuda_allocated_mb == null ? "unavailable" : health.runtime.cuda_allocated_mb+" MB allocated"}</p>
+                {!cameras.length && <p>Set CS_CAMERA_GATE=0 on the server for a webcam or provide an RTSP source, then restart the server.</p>}
+                {cameras.map(c=><button key={c.camera} className="button primary" disabled={busy}
+                  onClick={()=>perform(async()=>{
+                    const existing=jobs.find(j=>j.camera===c.camera && ["ready","processing","stopping"].includes(j.status));
+                    selectJob(existing || await post("/api/cameras",{camera:c.camera,width}));
+                  })}>Open {c.camera} · {c.type}</button>)}
+                <p>Open a source to configure its zones and start analysis. Previews refresh every five seconds.</p>
+              </div>
+            </section>
+            <div className="evaluation-grid">
+              {jobs.filter(j=>j.camera && ["ready","processing","stopping"].includes(j.status)).map(j=>
+                <section key={j.id} className="panel">
+                  <div className="panel-heading"><h2>{j.camera}</h2><Badge value={j.stream}/></div>
+                  <div className="evaluation-body">
+                    {j.stream==="online" && j.latest && <img style={{width:"100%"}} alt={j.camera+" latest analysis"} src={`/api/jobs/${j.id}/frame?t=${j.processed_samples}`}/>}
+                    <p>{fmt(j.processing_fps,1)} FPS · {j.dropped || 0} skipped frames</p>
+                    {j.latest?.zones.map(z=><p key={z.id}>{z.name} · {z.count} detected · {z.risk.tier}</p>)}
+                    <button className="button primary" onClick={()=>selectJob(j)}>Inspect {j.camera}</button>
+                  </div>
+                </section>)}
+            </div>
+          </>}
           {tab === "Analyses" && (
             <section className="panel">
               <div className="panel-heading">
@@ -1003,7 +1072,7 @@ export default function App() {
                             <strong>{j.name}</strong>
                           </td>
                           <td>{new Date(j.created_at).toLocaleString()}</td>
-                          <td>{stamp(j.duration_seconds)}</td>
+                          <td>{j.camera ? j.stream : stamp(j.duration_seconds)}</td>
                           <td>
                             <Badge value={j.status} />
                           </td>
@@ -1015,6 +1084,13 @@ export default function App() {
                               Open
                               <ChevronRight size={15} />
                             </button>
+                            { !["processing","stopping"].includes(j.status) && <button className="text-button" onClick={()=>perform(async()=>{
+                              if (!window.confirm("Delete this analysis, uploaded clip, snapshots and alerts?")) return;
+                              await api("/api/jobs/"+j.id,{method:"DELETE"});
+                              setJobs(list=>list.filter(row=>row.id!==j.id));
+                              setAlertQueue(list=>list.filter(row=>row.job_id!==j.id));
+                              if(jobId===j.id)setJob(null);
+                            })}>Delete</button>}
                             {j.processed_samples > 0 && (
                               <a
                                 className="export-link"
@@ -1053,6 +1129,13 @@ export default function App() {
           )}
           {tab === "Evaluation" && (
             <div className="evaluation-grid">
+              {evaluation.mall?.length>0 && <section className="panel">
+                <div className="panel-heading"><h2>CUHK Mall · cross-camera check</h2></div>
+                <div className="evaluation-body">
+                  {evaluation.mall.map(m=><p key={m.name}>{m.name} · {m.n} frames · MAE {fmt(m.mae,3)} · RMSE {fmt(m.rmse,3)}</p>)}
+                  <p>Higher error on a different camera. Validate each venue before interpreting counts.</p>
+                </div>
+              </section>}
               <section className="panel">
                 <div className="panel-heading">
                   <h2>Phase 4 crowd counting</h2>

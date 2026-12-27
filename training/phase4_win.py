@@ -64,6 +64,7 @@ def train_one(
     patience: int = 25,
     lr: float = 0.002,
     wd: float = 0.01,
+    curve=None,
 ):
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
@@ -88,9 +89,12 @@ def train_one(
     best_ep = 0
     best_state = copy.deepcopy(avg.state_dict())
 
+    extra=np.tile(tr_ids[truth[tr_ids]>=200],cfg.get("dense_repeat",0))
+    sampled=np.concatenate([tr_ids,extra])
     for ep in range(1, epochs + 1):
+        losses=[]
         model.train()
-        for batch in np.array_split(rng.permutation(tr_ids), max(1, len(tr_ids) // 32)):
+        for batch in np.array_split(rng.permutation(sampled), max(1, len(sampled) // 32)):
             sz = int(rng.choice(patch_sizes))
             r = rng.integers(0, H - sz + 1, (len(batch), 1, 1)) + np.arange(sz)[None, :, None]
             c = rng.integers(0, W - sz + 1, (len(batch), 1, 1)) + np.arange(sz)[None, None, :]
@@ -100,9 +104,20 @@ def train_one(
             if rng.random() < 0.5:
                 bx = bx.flip(-1)
                 by = by.flip(-1)
+            if cfg.get("scale"):
+                size=int(rng.choice([sz-2,sz,sz+2]))
+                bx=F.interpolate(bx,size=(size,size),mode="bilinear",align_corners=False)
+                if byc is not None: byc=F.interpolate(byc,size=(size,size),mode="bilinear",align_corners=False)
+                mass=by.sum((1,2),keepdim=True)
+                by=F.interpolate(by[:,None],size=(size,size),mode="area")[:,0]
+                by=by*mass/by.sum((1,2),keepdim=True).clamp_min(1e-12)
+            if cfg.get("mask") and rng.random()<cfg["mask"]:
+                i,j=rng.integers(0,bx.shape[-1]-2,size=2)
+                bx[:,:,i:i+3,j:j+3]=0
             pred = model(bx, byc)
             loss = loss_fn(pred, by, count_w=count_w, region_w=region_w)
             opt.zero_grad(set_to_none=True)
+            losses.append(float(loss.detach()))
             loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
@@ -114,6 +129,7 @@ def train_one(
         sched.step()
         if va_ids is not None and ep % 5 == 0:
             vmae = float(np.abs(predict_eval(avg, x, va_ids) - truth[va_ids]).mean())
+            if curve is not None: curve.append(dict(epoch=ep,training_loss=float(np.mean(losses)),validation_mae=vmae))
             if vmae < best_v:
                 best_v = vmae
                 best_ep = ep

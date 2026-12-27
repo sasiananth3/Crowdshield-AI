@@ -58,8 +58,8 @@ def main():
                 "-m",
                 "pip",
                 "install",
-                "torch==2.8.0",
-                "torchvision==0.23.0",
+                "torch==2.13.0",
+                "torchvision==0.28.0",
                 "--index-url",
                 "https://download.pytorch.org/whl/cpu",
             ]

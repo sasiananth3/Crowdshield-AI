@@ -1,0 +1,24 @@
+{
+  "status": "passed",
+  "date_utc": "2026-12-27T10:19:22.310Z",
+  "browser": "158.0.8127.0",
+  "viewport_desktop": "1440x1000",
+  "viewport_mobile": "390x844",
+  "console_errors": [],
+  "checks": [
+    "Empty state",
+    "Load sample",
+    "Start real inference",
+    "LSTM output",
+    "Abnormal-condition warning popup",
+    "Heatmap",
+    "Stop",
+    "Acknowledge alert",
+    "Evaluation",
+    "Dataset registry",
+    "CSV export",
+    "Responsive layout"
+  ],
+  "sample_count": 29,
+  "note": "Functional verification, not crowd-safety accuracy evaluation"
+}

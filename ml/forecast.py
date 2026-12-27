@@ -85,7 +85,7 @@ def make_lstm(input_size=1, hidden_size=None, num_layers=1, dropout=0.0):
 
 class CountForecaster(TrendForecast):
     def __init__(self, checkpoint):
-        super().__init__()
+        super().__init__(max_history=1801)
         self.model = None
         self.config = {}
         if Path(checkpoint).exists():
@@ -93,6 +93,8 @@ class CountForecaster(TrendForecast):
 
             saved = torch.load(checkpoint, map_location="cpu", weights_only=True)
             self.config = saved["metadata"]
+            if self.config.get("unit","seconds")!="seconds":
+                raise ValueError("Frame-based forecasts require a validated time conversion")
             self.input_size = int(self.config.get("input_size", 1))
             self.model = make_lstm(
                 self.input_size,
@@ -141,6 +143,11 @@ class CountForecaster(TrendForecast):
             ],
             axis=1,
         )
+        if c.get("source")=="runtime_events":
+            indices=times.searchsorted(target_times,side="right")-1
+            if min(indices)<0 or max(target_times-times[indices])>.75:
+                return dict(method="count_lstm",status="insufficient_sampling",count=None,horizon_seconds=c["horizon"])
+            sequence=values[indices].copy()
         if self.input_size >= 2 and c.get("recompute_delta", self.input_size == 5):
             sequence[:, 1] = np.diff(sequence[:, 0], prepend=sequence[0, 0])
         mean = np.asarray(c.get("feature_mean", [c.get("mean")]), dtype=np.float32)

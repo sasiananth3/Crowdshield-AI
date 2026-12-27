@@ -4,11 +4,12 @@ websockets==16.1.1
 python-multipart==0.0.32
 numpy==2.5.3
 scipy==1.18.1
-pillow==12.3.0
-torch==2.8.0
-torchvision==0.23.0
+pillow==13.0.0
+torch==2.13.0
+torchvision==0.28.0
 ultralytics==8.4.153
 opencv-python==4.14.0.94
 lap==0.5.13
 httpx==0.28.1
 pytest==9.1.1
+psutil==7.2.2

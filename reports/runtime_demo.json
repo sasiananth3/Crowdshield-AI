@@ -1,0 +1,21 @@
+{
+  "device": "cpu",
+  "width": 320,
+  "height": 240,
+  "density_model": "mbv2_fpn_448ch.pt",
+  "sample_fps": 2.0,
+  "processing_fps": 4.39,
+  "processed_samples": 31,
+  "forecast_mode": "lstm",
+  "enable_pose": false,
+  "input": "recorded",
+  "inference_p95_ms": 428.4,
+  "alerts": 2,
+  "receipts": 2,
+  "receipt_ms": [
+    997.7,
+    633.3
+  ],
+  "delivery_p95_ms": 979.48,
+  "scope": "Decoded triggering frame to first operator UI rendering callback received by server. Excludes camera transport and persistence. Processing FPS excludes model initialization."
+}

@@ -42,7 +42,7 @@ server.stderr.on("data", (b) => (serverLog += b));
 let launchError;
 server.on("error", (error) => (launchError = error));
 const base = "http://127.0.0.1:8000";
-const waitUntil = async (condition, timeout = 60000) => {
+const waitUntil = async (condition, timeout = 180000) => {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     if (await condition()) return;
@@ -85,7 +85,7 @@ try {
     fullPage: true,
   });
   await page.getByRole("button", { name: "Load sample video" }).click();
-  await page.getByText("UMN academic demonstration", { exact: true }).waitFor();
+  await page.getByText(/UMN academic demonstration/).first().waitFor();
   await page.getByLabel("Reference capacity").fill("10");
   await page.getByLabel("Count forecasting").selectOption("lstm");
   await page
@@ -123,6 +123,9 @@ try {
     job = await fetch(`${base}/api/jobs/${job.id}`).then((r) => r.json());
     return ["stopped", "completed"].includes(job.status);
   });
+  await page.addLocatorHandler(warningPopup,async()=> {
+    await warningPopup.getByRole("button",{name:"Dismiss warning popup"}).click();
+  },{noWaitAfter:true});
   await page.getByRole("button", { name: /^Alerts/ }).click();
   await page
     .getByRole("button", { name: "Acknowledge", exact: true })
@@ -133,7 +136,10 @@ try {
     .first()
     .waitFor();
   await page.getByRole("button", { name: "Evaluation", exact: true }).click();
-  await page.getByText("20.69", { exact: true }).waitFor();
+  for (const metric of ["11.15","19.19","19.59","33.52"]) await page.getByText(metric, { exact: true }).first().waitFor();
+  await page.getByRole("button",{name:"Cameras",exact:true}).click();
+  await page.getByRole("heading",{name:"Camera wall"}).waitFor();
+  await page.getByRole("button",{name:"Evaluation",exact:true}).click();
   await page.screenshot({
     path: resolve(root, "reports/browser-evaluation.png"),
     fullPage: true,

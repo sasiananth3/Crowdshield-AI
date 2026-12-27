@@ -1,0 +1,11 @@
+{
+  "models/density.pt": "7f387b2e2d0da0c7811b5c261bd97c94d86e6e615852da610f348d4267844df5",
+  "models/forecast.pt": "0caa19f9e2899b767fd9a3cfdafb934d9e5f45d3377f8631bc20b747d920936b",
+  "models/forecast_v3_mall_h10.pt": "0c6e2c3e96bc55e153a479bd4e286753ac6b4711b76199e117fc3a465d6fe210",
+  "models/forecast_v3_mall_h3.pt": "d7211cd86f52296be3e4d835ea832f8596b7da951aac9945dbab4758f13d21dd",
+  "models/native.pt": "fcbf81c21a46052b1fdb5435b3b298b22c79ab59ca8b186e6e3264306dd7be2e",
+  "models/phase4/mbv2_fpn_448ch.pt": "a24de0e402d51f452edcd54f36d79787a9afdfbe50300fee229c8c38a1813c37",
+  "models/phase4/mbv2_fpn_dilated.pt": "c0e0c9ce9fe2fd8bc12f0e62aaf8400b9b772f4745431976822fc11a9281ab8a",
+  "models/phase4/mbv2_s16_control.pt": "11606d68b4f858ae49fa6de98725d37a13b24eab995a4679df89cdb1ae99670a",
+  "models/spatial.pt": "991b64a2c641b9b476d1d31079a3784ffe6e5e9fedb7b41f8538ec698108dc9c"
+}

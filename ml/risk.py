@@ -91,6 +91,7 @@ def assess(
     density_count=None,
     pose_kinematic_score=None,
     weights=None,
+    thresholds=None,
 ):
     motion_warning = _motion_warning(motion)
     dispersal_warning = _rapid_dispersal_warning(motion)
@@ -141,6 +142,11 @@ def assess(
     score = round(
         min(100.0, 70 * density_score + 20 * motion_score + 10 * min(1.0, growth)), 1
     )
+    contributions = dict(
+        occupancy=70 * density_score,
+        movement=20 * motion_score,
+        forecast=10 * min(1, growth),
+    )
     if density_count is not None:
         movement = (
             motion_score
@@ -153,22 +159,29 @@ def assess(
             "movement": 0.25,
             "forecast": 0.15,
         }
-        score = round(
-            100.0
-            * (
-                w["density"] * min(1, max(0, density_count / capacity))
-                + w["occupancy"] * density_score
-                + w["movement"] * movement
-                + w["forecast"] * min(1, growth)
-            ),
-            1,
+        contributions = dict(
+            density=100 * w["density"] * min(1, max(0, density_count / capacity)),
+            occupancy=100 * w["occupancy"] * density_score,
+            movement=100 * w["movement"] * movement,
+            forecast=100 * w["forecast"] * min(1, growth),
         )
+        score = round(sum(contributions.values()), 1)
         score = min(100.0, max(0.0, score))
     # A persistent multi-person movement warning must remain alertable even when a
     # generously configured capacity keeps the occupancy contribution low.
+    moderate, high, critical = thresholds or (35, 60, 80)
     if motion_warning or dispersal_warning:
-        score = max(35.0, score)
-    tier = next(label for threshold, label in TIERS if score >= threshold)
+        contributions["movement_floor"] = max(0, moderate - score)
+        score = max(moderate, score)
+    tier = (
+        "Critical"
+        if score >= critical
+        else "High"
+        if score >= high
+        else "Moderate"
+        if score >= moderate
+        else "Safe"
+    )
     reasons = [
         f"Observed count is {round(100 * occupancy)}% of the configured reference capacity"
     ]
@@ -195,6 +208,7 @@ def assess(
         action = "Review the video and monitor whether occupancy or flow is changing."
     return {
         "score": score,
+        "contributions": {k: round(v, 2) for k, v in contributions.items()},
         "tier": tier,
         "reasons": reasons,
         "action": action,
