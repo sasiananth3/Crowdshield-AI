@@ -1,0 +1,22 @@
+name: research checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python scripts/maintain.py --verify
+      - run: pip install torch==2.13.0 torchvision==0.28.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements.txt pip-audit
+      - run: python -m pytest -q
+      - run: cd frontend && npm ci && npm run build
+      - run: cd frontend && npm audit --audit-level=high
+      - run: pip-audit -r requirements.txt --no-deps --disable-pip
