@@ -22,7 +22,13 @@ class PersonDetector:
             )
         from ultralytics import YOLO
 
-        self.model = YOLO(str(weights))
+        import torch
+
+        threads = torch.get_num_threads()
+        try:
+            self.model = YOLO(str(weights))
+        finally:
+            torch.set_num_threads(threads)
         self.confidence = confidence
         self.device = device or _default_device()
         self.imgsz = int(imgsz or os.getenv("CROWDSHIELD_YOLO_IMGSZ", "640"))
@@ -35,6 +41,17 @@ class PersonDetector:
             verbose=False,
             device=self.device,
         )
+        if str(self.device).startswith("cuda") and os.getenv("CS_HALF") == "1":
+            options["half"] = True
+        if os.getenv("CS_LOW_LIGHT") == "1":
+            import cv2
+
+            lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+            if lab[:, :, 0].mean() < 75:
+                lab[:, :, 0] = cv2.createCLAHE(
+                    clipLimit=2.0, tileGridSize=(8, 8)
+                ).apply(lab[:, :, 0])
+                frame = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
         if tracking:
             result = self.model.track(
                 frame, persist=True, tracker="bytetrack.yaml", **options

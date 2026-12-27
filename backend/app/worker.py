@@ -1,6 +1,10 @@
-"""Bounded single-video worker. CPU inference stays off the HTTP event loop."""
+"""Bounded video and live camera worker. CPU inference stays off the HTTP event loop."""
 
 import copy
+from backend.app.live import Latest, sources
+from ml.signals import Signals, runtime_features
+from functools import lru_cache
+
 import logging
 import os
 import re
@@ -25,6 +29,13 @@ from ml.pose import PoseAnalyzer
 from ml.risk import AlertDebouncer, assess, load_adaptive_weights
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def shared_density(path, mtime, device):
+    from ml.phase4_estimator import Phase4DensityEstimator
+
+    return Phase4DensityEstimator(path, device=device)
 
 
 def utcnow():
@@ -97,6 +108,39 @@ class Manager:
             self.jobs[job_id] = job
         self.store.save_job(job)
         return self.public(job)
+
+    def camera(self, key, width):
+        with self.lock:
+            if key not in sources():
+                raise ValueError("Unknown camera")
+            if any(
+                j.get("camera") == key
+                and j["status"] in {"ready", "processing", "stopping"}
+                for j in self.jobs.values()
+            ):
+                raise ValueError("Camera already registered")
+            uid = uuid.uuid4().hex
+            (self.runtime / "jobs" / uid).mkdir(parents=True)
+            job = dict(
+                id=uid,
+                camera=key,
+                name=key,
+                status="ready",
+                created_at=utcnow(),
+                width=width,
+                height=0,
+                duration_seconds=0,
+                source_fps=0,
+                progress=0,
+                processed_samples=0,
+                latest=None,
+                error=None,
+                zones=[],
+                stream="idle",
+            )
+            self.store.save_job(job)
+            self.jobs[uid] = job
+            return self.public(job)
 
     def public(self, job):
         return {k: copy.deepcopy(v) for k, v in job.items() if k != "path"}
@@ -198,12 +242,10 @@ class Manager:
         verify_alerts=False,
     ):
         with self.lock:
-            if any(
+            if sum(
                 j["status"] in {"processing", "stopping"} for j in self.jobs.values()
-            ):
-                raise ValueError(
-                    "One analysis can run at a time on this local prototype"
-                )
+            ) >= int(os.getenv("CS_WORKERS", "2")):
+                raise ValueError("Worker limit reached")
             job = self.jobs[job_id]
             if job["status"] != "ready":
                 raise ValueError(
@@ -273,11 +315,18 @@ class Manager:
         pose = None
         try:
             detector = PersonDetector(detector_path(self.root))
+            job["device"] = str(detector.device)
             checkpoint, use_phase4 = density_checkpoint(self.root)
             if use_phase4:
-                from ml.phase4_estimator import Phase4DensityEstimator
-
-                density = Phase4DensityEstimator(checkpoint)
+                density = (
+                    shared_density(
+                        checkpoint,
+                        checkpoint.stat().st_mtime_ns,
+                        os.getenv("CROWDSHIELD_DEVICE"),
+                    )
+                    if checkpoint.is_file()
+                    else None
+                )
             else:
                 density = DensityEstimator(
                     checkpoint,
@@ -306,7 +355,18 @@ class Manager:
                 for z in job["zones"]
             }
             debouncer = AlertDebouncer()
-            cap = cv2.VideoCapture(job["path"])
+            live = job.get("camera")
+            job["density_model"] = checkpoint.name if density else "unavailable"
+            cap = (
+                Latest(
+                    sources()[live], job["width"], job["sample_fps"], self.stops[job_id]
+                )
+                if live
+                else cv2.VideoCapture(job["path"])
+            )
+            generation = None
+            signals = {}
+            origin = None
             fps = job["source_fps"]
             stride = max(1, round(fps / job["sample_fps"]))
             frame_id = 0
@@ -315,19 +375,34 @@ class Manager:
             previous_hist = None
             recent_frames = deque(maxlen=3)
             while not self.stops[job_id].is_set():
-                ok, frame = cap.read()
-                if not ok:
-                    break
-                current_id = frame_id
-                frame_id += 1
-                if current_id % stride:
-                    continue
-                timestamp = current_id / fps
+                reset = False
+                if live:
+                    item = cap.take()
+                    with self.lock:
+                        job.update(stream=cap.state, dropped=cap.dropped)
+                    if item is None:
+                        continue
+                    captured, frame, epoch = item
+                    reset = generation is not None and epoch != generation
+                    generation = epoch
+                    if origin is None:
+                        origin = captured
+                    timestamp = captured - origin
+                else:
+                    ok, frame = cap.read()
+                    if not ok:
+                        break
+                    current_id = frame_id
+                    frame_id += 1
+                    if current_id % stride:
+                        continue
+                    timestamp = current_id / fps
+                    captured = time.monotonic()
                 sample_started = time.perf_counter()
                 # A cut invalidates image-space trajectories and temporal history.
                 hist = cv2.calcHist([frame], [0, 1, 2], None, [4, 4, 4], [0, 256] * 3)
                 cv2.normalize(hist, hist)
-                scene_cut = (
+                scene_cut = reset or (
                     previous_hist is not None
                     and cv2.compareHist(previous_hist, hist, cv2.HISTCMP_BHATTACHARYYA)
                     > 0.55
@@ -351,11 +426,18 @@ class Manager:
                     }
                     debouncer = AlertDebouncer()
                     recent_frames.clear()
+                    signals.clear()
                 previous_hist = hist
                 recent_frames.append((timestamp, frame.copy()))
                 detections = detector.detect(frame)
                 global_motion = motion.update(detections, timestamp)
-                estimated = density.predict(frame)
+                try:
+                    estimated = density.predict(frame) if density else None
+                except (RuntimeError, ValueError):
+                    logger.exception("density_unavailable job_id=%s", job_id)
+                    estimated = None
+                    density = None
+                    job["density_model"] = "unavailable"
                 body = (
                     pose.analyze(frame, detections, timestamp)
                     if pose
@@ -382,19 +464,49 @@ class Manager:
                     density_count, pose_score, features = zone_inputs(
                         selected, zone_motion, body["poses"], estimated, zone["polygon"]
                     )
-                    forecasters[zone["id"]].update(timestamp, count, features)
+                    signals.setdefault(zone["id"], Signals())
+                    prior = zone.get("density_prior")
+                    if prior is None:
+                        prior = 0.5 if os.getenv("CROWDSHIELD_FUSION") == "1" else 0
+                    flow = signals[zone["id"]].observe(
+                        detections,
+                        selected,
+                        max(0, density_count + zone.get("density_offset", 0))
+                        if density_count is not None
+                        else None,
+                        timestamp,
+                        prior,
+                    )
+                    combined = flow["estimated_count"]
+                    features[0] = combined
+                    runtime_vector = runtime_features(
+                        features, flow, zone_motion, density_count
+                    )
+                    predictor = forecasters[zone["id"]]
+                    predictor.update(
+                        timestamp,
+                        combined,
+                        runtime_vector
+                        if predictor.input_size == len(runtime_vector)
+                        else features,
+                    )
                     forecast = forecasters[zone["id"]].predict()
-                    fusion = os.getenv("CROWDSHIELD_FUSION") == "1"
+                    fusion = flow["density_weight"] > 0
                     risk = assess(
-                        count,
+                        combined,
                         zone["capacity"],
                         zone_motion,
                         forecast,
-                        density_count if fusion else None,
+                        combined if fusion else None,
                         pose_score if fusion else None,
                         weights=adaptive_weights if fusion else None,
+                        thresholds=zone.get("thresholds"),
                     )
+                    if zone.get("persistence_s") is not None:
+                        risk["alert_persistence_seconds"] = zone["persistence_s"]
                     entry = {
+                        "signals": flow,
+                        "runtime_vector": runtime_vector,
                         "density_count": density_count,
                         "pose_score": pose_score,
                         "fusion": fusion,
@@ -433,6 +545,41 @@ class Manager:
                             "model": None,
                             "latency_ms": 0,
                         }
+                        alert = dict(
+                            captured_unix=time.time() - (time.monotonic() - captured),
+                            id=alert_id,
+                            job_id=job_id,
+                            camera=live,
+                            zone_id=zone["id"],
+                            zone=zone["name"],
+                            created_at=utcnow(),
+                            video_timestamp=round(timestamp, 2),
+                            alert_type=alert_type,
+                            verification=(
+                                {
+                                    **verification,
+                                    "status": "pending",
+                                    "summary": "Advisory review requested",
+                                }
+                                if job.get("verify_alerts")
+                                else verification.copy()
+                            ),
+                            **risk,
+                        )
+                        try:
+                            alert["frame_available"] = self._save_alert_frame(
+                                alert, frame, selected, zone
+                            )
+                        except Exception:
+                            alert["frame_available"] = False
+                            logger.warning("snapshot_failed job_id=%s", job_id)
+                        alert["capture_to_store_start_ms"] = round(
+                            1000 * (time.monotonic() - captured), 2
+                        )
+                        self.store.add_alert(alert)
+                        logger.info(
+                            "warning_saved job_id=%s alert_id=%s", job_id, alert_id
+                        )
                         if job.get("verify_alerts"):
                             evidence_paths = []
                             try:
@@ -461,21 +608,17 @@ class Manager:
                                 verification = self.alert_verifier.verify(
                                     evidence, evidence_paths
                                 )
-                                alert_type = verification["alert_type"]
+
+                            except Exception:
+                                verification.update(
+                                    status="unavailable",
+                                    summary="Review failed. Warning retained.",
+                                )
                             finally:
                                 for evidence_path in evidence_paths:
                                     evidence_path.unlink(missing_ok=True)
-                        alert = {
-                            "id": alert_id,
-                            "job_id": job_id,
-                            "zone": zone["name"],
-                            "created_at": utcnow(),
-                            "video_timestamp": round(timestamp, 2),
-                            "alert_type": alert_type,
-                            "verification": verification,
-                            **risk,
-                        }
-                        if job.get("verify_alerts"):
+                            verification["advisory_only"] = True
+                            verification["display_alert"] = True
                             self.store.add_alert_verification(
                                 {
                                     "id": alert_id,
@@ -487,38 +630,6 @@ class Manager:
                                     "candidate_reasons": risk.get("reasons", []),
                                     "verification": verification,
                                 }
-                            )
-                        if verification["display_alert"]:
-                            try:
-                                alert["frame_available"] = self._save_alert_frame(
-                                    alert, frame, selected, zone
-                                )
-                            except (OSError, RuntimeError, cv2.error):
-                                alert["frame_available"] = False
-                                logger.exception(
-                                    "alert_frame_save_failed job_id=%s alert_id=%s",
-                                    job_id,
-                                    alert_id,
-                                )
-                            self.store.add_alert(alert)
-                            logger.warning(
-                                "alert_emitted job_id=%s zone_id=%s tier=%s type=%s verification=%s video_timestamp=%.2f reasons=%s",
-                                job_id,
-                                zone["id"],
-                                risk["tier"],
-                                alert_type,
-                                verification["status"],
-                                timestamp,
-                                risk.get("reasons"),
-                            )
-                        else:
-                            logger.info(
-                                "alert_suppressed job_id=%s zone_id=%s type=%s confidence=%s video_timestamp=%.2f",
-                                job_id,
-                                zone["id"],
-                                alert_type,
-                                verification.get("confidence"),
-                                timestamp,
                             )
                 # Do not sum detector and density estimates: they count the same people.
                 sample = {
@@ -549,6 +660,12 @@ class Manager:
                     x1, y1, x2, y2 = (
                         np.array(item["box"]) * np.array([w, h, w, h])
                     ).astype(int)
+                    trail = motion.tracks.get(item["track_id"], [])
+                    if len(trail) > 1:
+                        line = np.array(
+                            [entry[1] * [w, h] for entry in trail], dtype=np.int32
+                        )
+                        cv2.polylines(frame, [line], False, (255, 180, 30), 1)
                     cv2.rectangle(frame, (x1, y1), (x2, y2), (94, 210, 72), 1)
                     cv2.putText(
                         frame,
@@ -601,9 +718,12 @@ class Manager:
                     job.update(
                         latest=sample,
                         processed_samples=job["processed_samples"] + 1,
-                        progress=min(99.9, 100 * timestamp / job["duration_seconds"]),
+                        progress=0
+                        if live
+                        else min(99.9, 100 * timestamp / job["duration_seconds"]),
                         processing_fps=round(
-                            job["processed_samples"] / (time.perf_counter() - started),
+                            (job["processed_samples"] + 1)
+                            / (time.perf_counter() - started),
                             2,
                         ),
                     )
@@ -623,6 +743,8 @@ class Manager:
                 cap.release()
             if pose is not None:
                 pose.close()
+            if job.get("camera"):
+                job["stream"] = "offline"
             self.store.save_job(job)
 
     def shutdown(self):

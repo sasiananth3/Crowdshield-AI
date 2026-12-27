@@ -1,6 +1,9 @@
 """Run on localhost only: python -m uvicorn backend.app.main:app --port 8000"""
 
 import asyncio
+import shutil
+from backend.app.access import role
+from backend.app.live import sources
 import csv
 import io
 import json
@@ -38,6 +41,20 @@ class Zone(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     polygon: list[tuple[float, float]] = Field(min_length=3, max_length=16)
     capacity: int | None = Field(default=None, ge=1, le=100000)
+    density_offset: float = Field(default=0, ge=-1000, le=1000)
+    density_prior: float | None = Field(default=None, ge=0, le=1)
+    thresholds: tuple[float, float, float] = (35, 60, 80)
+
+    @field_validator("thresholds")
+    @classmethod
+    def thresholds_in_order(cls, value):
+        if not 0 < value[0] < value[1] < value[2] <= 100:
+            raise ValueError(
+                "Expected ascending moderate, high and critical thresholds"
+            )
+        return value
+
+    persistence_s: float | None = Field(default=None, ge=0.5, le=60)
     area_m2: float | None = Field(default=None, gt=0, le=1000000)
 
     @field_validator("polygon")
@@ -60,10 +77,15 @@ class Zone(BaseModel):
         return value
 
 
+class CameraRequest(BaseModel):
+    camera: str = Field(pattern=r"^[A-Z0-9_]{1,40}$")
+    width: int = Field(default=640, ge=160, le=1920)
+
+
 class StartRequest(BaseModel):
     zones: list[Zone] = Field(min_length=1, max_length=8)
     enable_pose: bool = False
-    sample_fps: float = Field(default=2, ge=0.5, le=5, allow_inf_nan=False)
+    sample_fps: float = Field(default=2, ge=0.5, le=30, allow_inf_nan=False)
     forecast_mode: Literal["persistence", "linear", "lstm"] = "persistence"
     verify_alerts: bool = False
 
@@ -107,6 +129,14 @@ def create_app(runtime=None):
 
     @app.middleware("http")
     async def local_write_origin(request, call_next):
+        access = role(request.headers)
+        if not access:
+            return Response(
+                status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="CrowdShield"'},
+            )
+        if access == "viewer" and request.method not in {"GET", "HEAD", "OPTIONS"}:
+            return Response(status_code=403)
         origin = request.headers.get("origin")
         allowed = {
             "http://localhost:5173",
@@ -128,9 +158,63 @@ def create_app(runtime=None):
             raise HTTPException(404, "Analysis not found")
         return job
 
+    @app.get("/api/cameras")
+    def cameras():
+        return [
+            {"camera": name, "type": "webcam" if isinstance(src, int) else "RTSP"}
+            for name, src in sources().items()
+        ]
+
+    @app.post("/api/cameras", status_code=201)
+    def register(body: CameraRequest):
+        try:
+            return manager.camera(body.camera, body.width)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+
+    @app.delete("/api/jobs/{job_id}")
+    def delete_job(job_id: str):
+        with manager.lock:
+            require_job(job_id)
+            if manager.threads.get(job_id) and manager.threads[job_id].is_alive():
+                raise HTTPException(409, "Stop the worker before deletion")
+            job = manager.jobs[job_id]
+            folder = runtime / "jobs" / job_id
+            if folder.is_dir():
+                shutil.rmtree(folder)
+            source = Path(job.get("path", ""))
+            if (
+                job.get("path")
+                and source.parent.resolve() == (runtime / "uploads").resolve()
+            ):
+                source.unlink(missing_ok=True)
+            store.remove_job(job_id)
+            del manager.jobs[job_id]
+            manager.stops.pop(job_id, None)
+            manager.threads.pop(job_id, None)
+        return {"deleted": job_id}
+
     @app.get("/api/health")
     def health():
+        import numpy as np
+
+        values = [a["delivery_ms"] for a in store.alerts() if "delivery_ms" in a]
+        import psutil
+        import torch
+
         return {
+            "delivery": {
+                "n": len(values),
+                "p95_ms": float(np.quantile(values, 0.95)) if values else None,
+            },
+            "density_model": density_checkpoint(ROOT)[0].name,
+            "runtime": {
+                "cpu_percent": psutil.cpu_percent(),
+                "rss_mb": round(psutil.Process().memory_info().rss / 2**20),
+                "cuda_allocated_mb": round(torch.cuda.memory_allocated() / 2**20)
+                if torch.cuda.is_available()
+                else None,
+            },
             "status": "ok",
             "application": "CrowdShield AI",
             "mode": "local_research_prototype",
@@ -152,10 +236,21 @@ def create_app(runtime=None):
         output = {}
         for name in ["density", "forecast"]:
             path = ROOT / f"reports/{name}_evaluation.json"
-            output[name] = json.loads(path.read_text()) if path.exists() else None
+            try:
+                output[name] = json.loads(path.read_text())
+            except (OSError, ValueError):
+                output[name] = None
         output["phase4"] = None
+        mall = ROOT / "reports/cross_camera_mall.json"
+        if mall.exists():
+            try:
+                output["mall"] = json.loads(mall.read_text())["results"]
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
         try:
-            report = json.loads((ROOT / "reports/phase4_density_partial.json").read_text())
+            report = json.loads(
+                (ROOT / "reports/phase4_density_partial.json").read_text()
+            )
             for model in report["completed_models"]:
                 if model["name"] == "mbv2_fpn_448ch":
                     output["phase4"] = {
@@ -271,6 +366,10 @@ def create_app(runtime=None):
             headers={"Cache-Control": "private, no-store"},
         )
 
+    @app.post("/api/alerts/{alert_id}/received")
+    def received(alert_id: str):
+        return {"delivery_ms": store.received(alert_id)}
+
     @app.post("/api/alerts/{alert_id}/acknowledge")
     def acknowledge(alert_id: str):
         if not store.acknowledge(alert_id):
@@ -328,6 +427,9 @@ def create_app(runtime=None):
 
     @app.websocket("/ws/jobs/{job_id}")
     async def websocket(ws: WebSocket, job_id: str):
+        if not role(ws.headers):
+            await ws.close(code=1008)
+            return
         origin = ws.headers.get("origin")
         if origin and origin not in {
             "http://localhost:5173",
@@ -343,7 +445,11 @@ def create_app(runtime=None):
         await ws.accept()
         try:
             while True:
-                await ws.send_json(manager.get(job_id))
+                current = manager.get(job_id)
+                if current is None:
+                    await ws.close()
+                    return
+                await ws.send_json(current)
                 await asyncio.sleep(0.75)
         except WebSocketDisconnect:
             pass

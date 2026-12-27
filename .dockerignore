@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/__pycache__
+frontend/dist
+.env*
+data
+runtime
+runs
+models/yolo*.pt
+models/detector.pt
+reports/browser-*.png

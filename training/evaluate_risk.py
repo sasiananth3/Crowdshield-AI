@@ -34,6 +34,9 @@ def compute_pr_auc(y_true: np.ndarray, y_scores: np.ndarray) -> float | None:
     y_sorted = y_true[order]
     tp = np.cumsum(y_sorted)
     fp = np.cumsum(1.0 - y_sorted)
+    # Tied scores share a threshold, independent of manifest row order.
+    ends=np.r_[np.diff(y_scores[order])!=0,True]
+    tp,fp=tp[ends],fp[ends]
     precision = tp / np.maximum(tp + fp, 1e-12)
     recall = tp / n_pos
     # Step-wise average precision (standard sklearn average_precision_score)
@@ -258,7 +261,8 @@ def evaluate_manifest(manifest_path: Path, run_openclaw: bool = False) -> dict:
             for z in s.get("zones", [])
             if z.get("id") == r["zone"]
         ]
-        clip_feats.append(np.max(z_samples, axis=0) if z_samples else np.zeros(4))
+        if not z_samples:raise ValueError("Missing zone samples in manifest history")
+        clip_feats.append(np.max(z_samples,axis=0))
     clip_X = np.vstack(clip_feats)
     non_incident_hours = sum(d for d, inc in zip(durations_s, y_true) if not inc) / 3600.0
 
@@ -278,6 +282,8 @@ def evaluate_manifest(manifest_path: Path, run_openclaw: bool = False) -> dict:
                 leads.append(float(r["incident_start_s"]) - first_t)
         yt, yp, ys = y_true, np.array(preds, bool), np.array(scores, float)
         m = classification_metrics(yt, yp, ys, non_incident_hours, fa_total, leads)
+        m["confusion_matrix_tn_fp_fn_tp"]=[[m["tn"],m["fp"]],[m["fn"],m["tp"]]]
+        m["pr_curve"]=[dict(threshold=float(t),precision=float(yt[ys>=t].mean()),recall=float((yt & (ys>=t)).sum()/yt.sum())) for t in np.unique(ys)[::-1]] if yt.any() else []
         m["ci_95"] = bootstrap_ci_metrics(yt, yp, ys)
         results[v] = m
 
@@ -304,6 +310,8 @@ def evaluate_manifest(manifest_path: Path, run_openclaw: bool = False) -> dict:
                 cv_leads.append(float(r["incident_start_s"]) - first_t)
         yt, yp, ys = y_true, np.array(cv_preds, bool), np.array(cv_scores, float)
         m = classification_metrics(yt, yp, ys, non_incident_hours, fa_total, cv_leads)
+        m["confusion_matrix_tn_fp_fn_tp"]=[[m["tn"],m["fp"]],[m["fn"],m["tp"]]]
+        m["pr_curve"]=[dict(threshold=float(t),precision=float(yt[ys>=t].mean()),recall=float((yt & (ys>=t)).sum()/yt.sum())) for t in np.unique(ys)[::-1]] if yt.any() else []
         m["ci_95"] = bootstrap_ci_metrics(yt, yp, ys)
         if fold_weights:
             m["mean_cv_weights"] = {
@@ -326,7 +334,8 @@ def evaluate_manifest(manifest_path: Path, run_openclaw: bool = False) -> dict:
             alerted, sc, first_t, cnt = replay_clip(hist, r["zone"], "static_fusion")
             keep = alerted
             if alerted and r.get("frames"):
-                review = verifier.verify({"count": 0, "capacity": None, "risk": {"tier": "Moderate", "reasons": []}}, r["frames"])
+                zone=next(z for sample in hist if sample["timestamp"]==first_t for z in sample["zones"] if z["id"]==r["zone"])
+                review = verifier.verify(zone, r["frames"])
                 latencies.append(float(review.get("latency_ms", 0.0)))
                 keep = bool(review.get("display_alert", True))
                 if not keep:
