@@ -18,9 +18,15 @@ from ml.phase4 import BACKBONE_SPECS, FeaturePyramidExtractor, MultiScaleDensity
 from ml.phase4_win import Phase4PyramidHead
 
 
-def _align_pyramid(f1: torch.Tensor, f2: torch.Tensor, f3: torch.Tensor) -> torch.Tensor:
+def _align_pyramid(
+    f1: torch.Tensor, f2: torch.Tensor, f3: torch.Tensor, in_channels: int | None = None
+) -> torch.Tensor:
     h, w = f2.shape[-2:]
     p1 = F.interpolate(f1.float(), size=(h, w), mode="area") if f1.shape[-2:] != (h, w) else f1.float()
+    if in_channels is not None and in_channels == f2.shape[1]:
+        return f2.float()
+    if in_channels is not None and in_channels == f1.shape[1] + f2.shape[1]:
+        return torch.cat([p1, f2.float()], dim=1)
     p3 = (
         F.interpolate(f3.float(), size=(h, w), mode="bilinear", align_corners=False)
         if f3.shape[-2:] != (h, w)
@@ -107,7 +113,9 @@ class Phase4DensityEstimator:
         with torch.amp.autocast("cuda", enabled=self.use_amp):
             f1, f2, f3 = self.backbone(x)
             if self.arch == "phase4_pyramid_win":
-                pyr = _align_pyramid(f1, f2, f3).to(self.device)
+                pyr = _align_pyramid(
+                    f1, f2, f3, in_channels=int(self.bundle["in_channels"])
+                ).to(self.device)
                 maps = [head(pyr) for head in self.heads]
                 density = torch.stack(maps).mean(dim=0)
                 if self.tta_flip:

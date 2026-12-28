@@ -1,0 +1,300 @@
+{
+  "hardware": {
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "processor": "",
+    "cpu_physical_cores": 9,
+    "cpu_logical_cores": 9,
+    "ram_total_gb": 9.73,
+    "torch_version": "2.8.0+cpu",
+    "cuda_available": false,
+    "device_name": "CPU only"
+  },
+  "density_thread_sweep": [
+    {
+      "n": 8,
+      "mean_ms": 129.51,
+      "median_ms": 128.46,
+      "p95_ms": 138.13,
+      "p99_ms": 138.75,
+      "min_ms": 120.14,
+      "max_ms": 138.91,
+      "fps": 7.72,
+      "label": "density_threads1",
+      "image_size": [
+        384,
+        512
+      ]
+    },
+    {
+      "n": 8,
+      "mean_ms": 241.14,
+      "median_ms": 237.68,
+      "p95_ms": 282.7,
+      "p99_ms": 290.24,
+      "min_ms": 212.34,
+      "max_ms": 292.13,
+      "fps": 4.15,
+      "label": "density_threads4",
+      "image_size": [
+        384,
+        512
+      ]
+    },
+    {
+      "n": 8,
+      "mean_ms": 382.79,
+      "median_ms": 365.47,
+      "p95_ms": 525.23,
+      "p99_ms": 567.24,
+      "min_ms": 308.9,
+      "max_ms": 577.74,
+      "fps": 2.61,
+      "label": "density_threads8",
+      "image_size": [
+        384,
+        512
+      ]
+    }
+  ],
+  "density_jit_check": [
+    {
+      "n": 8,
+      "mean_ms": 135.39,
+      "median_ms": 126.07,
+      "p95_ms": 185.14,
+      "p99_ms": 194.23,
+      "min_ms": 104.73,
+      "max_ms": 196.51,
+      "fps": 7.39,
+      "label": "density_threads4",
+      "image_size": [
+        384,
+        512
+      ]
+    },
+    {
+      "n": 8,
+      "mean_ms": 91.89,
+      "median_ms": 95.49,
+      "p95_ms": 101.41,
+      "p99_ms": 101.85,
+      "min_ms": 73.42,
+      "max_ms": 101.95,
+      "fps": 10.88,
+      "label": "density_threads4_jit",
+      "image_size": [
+        384,
+        512
+      ]
+    }
+  ],
+  "lstm_quantization": {
+    "checkpoint": "/workspace/scratch/08bcaa25b190/cs/models/forecast.pt",
+    "fp32": {
+      "n": 500,
+      "mean_ms": 1.04,
+      "median_ms": 0.22,
+      "p95_ms": 4.28,
+      "p99_ms": 6.65,
+      "min_ms": 0.1,
+      "max_ms": 12.37
+    },
+    "int8_dynamic": {
+      "n": 500,
+      "mean_ms": 1.84,
+      "median_ms": 1.25,
+      "p95_ms": 5.63,
+      "p99_ms": 7.74,
+      "min_ms": 0.18,
+      "max_ms": 10.37
+    },
+    "max_abs_diff": 0.00022447481751441956
+  },
+  "end_to_end": [
+    {
+      "video": "umn-demo.avi",
+      "device": "cpu",
+      "threads": 4,
+      "imgsz": 640,
+      "run_density": true,
+      "frames_measured": 28,
+      "sustained_fps": 1.39,
+      "stages": {
+        "decode": {
+          "n": 28,
+          "mean_ms": 0.27,
+          "median_ms": 0.21,
+          "p95_ms": 0.52,
+          "p99_ms": 0.63,
+          "min_ms": 0.17,
+          "max_ms": 0.65
+        },
+        "detect_track": {
+          "n": 28,
+          "mean_ms": 433.02,
+          "median_ms": 417.76,
+          "p95_ms": 571.47,
+          "p99_ms": 586.1,
+          "min_ms": 291.2,
+          "max_ms": 591.39
+        },
+        "density": {
+          "n": 28,
+          "mean_ms": 283.95,
+          "median_ms": 246.92,
+          "p95_ms": 459.46,
+          "p99_ms": 649.5,
+          "min_ms": 141.72,
+          "max_ms": 714.41
+        },
+        "kinematics_risk": {
+          "n": 28,
+          "mean_ms": 1.54,
+          "median_ms": 1.39,
+          "p95_ms": 2.72,
+          "p99_ms": 3.45,
+          "min_ms": 0.97,
+          "max_ms": 3.54
+        },
+        "total": {
+          "n": 28,
+          "mean_ms": 718.77,
+          "median_ms": 702.18,
+          "p95_ms": 916.04,
+          "p99_ms": 1046.91,
+          "min_ms": 540.76,
+          "max_ms": 1084.8
+        }
+      },
+      "alert_delivery_latency_ms": null,
+      "peak_rss_mb": 462.4,
+      "trigger_frame_processing_ms": {
+        "n": 0
+      }
+    },
+    {
+      "video": "umn-demo.avi",
+      "device": "cpu",
+      "threads": 4,
+      "imgsz": 480,
+      "run_density": true,
+      "frames_measured": 28,
+      "sustained_fps": 1.11,
+      "stages": {
+        "decode": {
+          "n": 28,
+          "mean_ms": 1.28,
+          "median_ms": 0.26,
+          "p95_ms": 4.56,
+          "p99_ms": 8.7,
+          "min_ms": 0.17,
+          "max_ms": 10.2
+        },
+        "detect_track": {
+          "n": 28,
+          "mean_ms": 484.75,
+          "median_ms": 373.52,
+          "p95_ms": 1121.43,
+          "p99_ms": 1220.52,
+          "min_ms": 270.23,
+          "max_ms": 1240.11
+        },
+        "density": {
+          "n": 28,
+          "mean_ms": 410.13,
+          "median_ms": 328.13,
+          "p95_ms": 814.2,
+          "p99_ms": 1377.54,
+          "min_ms": 188.43,
+          "max_ms": 1572.56
+        },
+        "kinematics_risk": {
+          "n": 28,
+          "mean_ms": 6.12,
+          "median_ms": 4.7,
+          "p95_ms": 17.34,
+          "p99_ms": 23.35,
+          "min_ms": 0.92,
+          "max_ms": 25.12
+        },
+        "total": {
+          "n": 28,
+          "mean_ms": 902.28,
+          "median_ms": 726.81,
+          "p95_ms": 1956.01,
+          "p99_ms": 2581.31,
+          "min_ms": 497.84,
+          "max_ms": 2759.81
+        }
+      },
+      "alert_delivery_latency_ms": null,
+      "peak_rss_mb": 464.5,
+      "trigger_frame_processing_ms": {
+        "n": 0
+      }
+    },
+    {
+      "video": "umn-demo.avi",
+      "device": "cpu",
+      "threads": 4,
+      "imgsz": 480,
+      "run_density": false,
+      "frames_measured": 28,
+      "sustained_fps": 1.56,
+      "stages": {
+        "decode": {
+          "n": 28,
+          "mean_ms": 1.44,
+          "median_ms": 0.52,
+          "p95_ms": 4.81,
+          "p99_ms": 9.24,
+          "min_ms": 0.19,
+          "max_ms": 10.61
+        },
+        "detect_track": {
+          "n": 28,
+          "mean_ms": 637.14,
+          "median_ms": 524.56,
+          "p95_ms": 1282.36,
+          "p99_ms": 1355.4,
+          "min_ms": 299.53,
+          "max_ms": 1373.81
+        },
+        "density": {
+          "n": 28,
+          "mean_ms": 0.0,
+          "median_ms": 0.0,
+          "p95_ms": 0.0,
+          "p99_ms": 0.0,
+          "min_ms": 0.0,
+          "max_ms": 0.0
+        },
+        "kinematics_risk": {
+          "n": 28,
+          "mean_ms": 0.91,
+          "median_ms": 0.6,
+          "p95_ms": 2.43,
+          "p99_ms": 5.02,
+          "min_ms": 0.38,
+          "max_ms": 5.81
+        },
+        "total": {
+          "n": 28,
+          "mean_ms": 639.49,
+          "median_ms": 525.79,
+          "p95_ms": 1285.12,
+          "p99_ms": 1365.52,
+          "min_ms": 300.22,
+          "max_ms": 1387.3
+        }
+      },
+      "alert_delivery_latency_ms": null,
+      "peak_rss_mb": 464.9,
+      "trigger_frame_processing_ms": {
+        "n": 0
+      }
+    }
+  ],
+  "gpu_note": "CUDA unavailable in this runtime. Timings are CPU only.",
+  "source": "Pre-change baseline c08e288. Trigger-frame statistics relabelled, local paths removed. Ultralytics may override the requested thread count."
+}
