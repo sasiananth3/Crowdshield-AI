@@ -13,6 +13,10 @@ priority over legacy settings. Setting it to an empty string or supplying
 `CROWDSHIELD_DENSITY` or `CROWDSHIELD_HEADS` alone selects the older loader.
 To restore the default, unset all three variables and restart the server.
 
+[Counting protocol, commands and error analysis](docs/COUNTING.md). The new
+fine-tuned candidate needs five-fold validation before a single final evaluation.
+Earlier comparisons used test scores from multiple variants.
+
 ## Phase 3 crowd counting
 
 **Phase 3 is included on `main` and runs on request.** It estimates the number
@@ -212,7 +216,7 @@ that the footage is dangerous.
 | Proposed component | This implementation |
 |---|---|
 | Person detection | Official COCO-pretrained YOLOv8n, person class only; ByteTrack IDs |
-| Lightweight density estimation | ImageNet MobileNetV2 frozen features plus a trained dilated-convolution head |
+| Lightweight density estimation | Frozen ImageNet MobileNetV2 pyramid with three refitted heads and flip averaging (Phase 4) |
 | Behavioral signals | Track-local speed, stalling, direction reversals and short-window rapid-dispersal heuristics; optional body-only MediaPipe landmarks |
 | Temporal model | Trained 8-sample-input / 3-second-horizon count LSTM, with persistence and linear baselines |
 | Fusion and warnings | Explicit occupancy/motion/forecast heuristic, four tiers, persistence and cooldown filters; optional OpenClaw/OpenRouter second opinion |
@@ -227,8 +231,11 @@ kinematics**, not a validated pose-behavior classifier.
 
 ## Measured model results
 
-| Experiment | Held-out MAE | Held-out RMSE | Meaning |
+| Experiment | MAE | RMSE | Meaning |
 |---|---:|---:|---|
+| ESWA reference | 10.10 | 17.10 | Reported single model, unreproduced |
+| Fine-tuned MobileNetV2 | Pending | Pending | Five-fold selection on 400 training images, final test gated |
+| Counting target | ≤ 9.50 | ≤ 16.00 | Goal only |
 | [Phase 3 spatial heads](reports/phase3_runtime.json) | **12.85** | **22.48** | Whole-image count on ShanghaiTech Part B |
 | [Phase 2 blend](reports/phase3.json) | 17.15 | 32.20 | Same 316 test images |
 | [Phase 4 (app default)](reports/phase4_density_partial.json) | **11.15** | **19.19** | Same 316 test images |

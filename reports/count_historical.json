@@ -1,0 +1,111 @@
+{
+  "n": 316,
+  "mae": 11.154024325949367,
+  "rmse": 19.191420386225587,
+  "density": {
+    "sparse": {
+      "n": 60,
+      "mae": 2.8557205999999997,
+      "rmse": 4.0455983678737235,
+      "squared_error_share": 0.008437532548228628
+    },
+    "medium": {
+      "n": 206,
+      "mae": 9.622926509708739,
+      "rmse": 14.094076194832489,
+      "squared_error_share": 0.3515921179098388
+    },
+    "dense": {
+      "n": 50,
+      "mae": 27.420111800000004,
+      "rmse": 38.59629209294388,
+      "squared_error_share": 0.6399703495419325
+    }
+  },
+  "worst": [
+    {
+      "image": "IMG_293",
+      "truth": 327.0,
+      "prediction": 444.6945,
+      "error": 117.6945
+    },
+    {
+      "image": "IMG_75",
+      "truth": 539.0,
+      "prediction": 432.4186,
+      "error": -106.58139999999997
+    },
+    {
+      "image": "IMG_148",
+      "truth": 252.0,
+      "prediction": 333.15707,
+      "error": 81.15706999999998
+    },
+    {
+      "image": "IMG_74",
+      "truth": 261.0,
+      "prediction": 179.87996,
+      "error": -81.12003999999999
+    },
+    {
+      "image": "IMG_61",
+      "truth": 412.0,
+      "prediction": 479.96252,
+      "error": 67.96251999999998
+    },
+    {
+      "image": "IMG_36",
+      "truth": 156.0,
+      "prediction": 221.07988,
+      "error": 65.07988
+    },
+    {
+      "image": "IMG_80",
+      "truth": 470.0,
+      "prediction": 406.3185,
+      "error": -63.68150000000003
+    },
+    {
+      "image": "IMG_246",
+      "truth": 376.0,
+      "prediction": 318.568,
+      "error": -57.432000000000016
+    },
+    {
+      "image": "IMG_316",
+      "truth": 429.0,
+      "prediction": 374.59753,
+      "error": -54.402469999999994
+    },
+    {
+      "image": "IMG_12",
+      "truth": 514.0,
+      "prediction": 462.89194,
+      "error": -51.10806000000002
+    }
+  ],
+  "ci95": {
+    "mae": [
+      9.522009975632912,
+      12.94344177294304
+    ],
+    "rmse": [
+      15.59272749165197,
+      22.78091328663244
+    ]
+  },
+  "source": "plain_fpn_pilot_counts.csv",
+  "sha256": "701ed3620bfddf3242be4998bc32c2a76afea253e667c9aba6007ee3bc51ba6e",
+  "column": "mbv2_fpn_448ch",
+  "status": "Historical saved pilot predictions only, no new inference",
+  "base": "03417af82bbee86095d8871419a26bf780a4fbde",
+  "thresholds": [
+    50,
+    200
+  ],
+  "bootstrap": {
+    "seed": 2027,
+    "draws": 10000,
+    "unit": "image"
+  }
+}

@@ -181,6 +181,20 @@ function TestMetrics({ scores }) {
   );
 }
 
+function CountBreakdown({ scores }) {
+  if (!scores?.ci95 || !scores.density) return null;
+  const range = (values) => values.map((v) => fmt(v, 2)).join("–");
+  return (
+    <>
+      <p>95% bootstrap CI · MAE {range(scores.ci95.mae)} · RMSE {range(scores.ci95.rmse)}</p>
+      {Object.entries(scores.density).map(([name, s]) => (
+        <p key={name}>{name} ({s.n}) · MAE {fmt(s.mae, 2)} · RMSE {fmt(s.rmse, 2)}</p>
+      ))}
+      <small>Sparse below 50 · Medium 50–199 · Dense 200+</small>
+    </>
+  );
+}
+
 export default function App() {
   const [tab, setTab] = useState("Overview"),
     [health, setHealth] = useState(null),
@@ -1054,6 +1068,32 @@ export default function App() {
           {tab === "Evaluation" && (
             <div className="evaluation-grid">
               <section className="panel">
+                <div className="panel-heading"><h2>Part B counting study</h2></div>
+                <div className="evaluation-body">
+                  <p>Lower counting error is better · people per image</p>
+                  <p>ESWA single model (unreproduced) · MAE 10.10 · RMSE 17.10</p>
+                  <p>Target · MAE ≤ 9.50 · RMSE ≤ 16.00</p>
+                  {evaluation.count_cv ? (
+                    <>
+                      <h3>Five-fold validation · 400 images</h3>
+                      {Object.entries(evaluation.count_cv.candidates).map(([key, s]) => (
+                        <p key={key}>{key} · MAE {fmt(s.mae, 2)} · RMSE {fmt(s.rmse, 2)}</p>
+                      ))}
+                      <p>Selected {evaluation.count_cv.selected} · {evaluation.count_cv.eligible ? "Gate passed" : "Gate missed"}</p>
+                    </>
+                  ) : <p>Five-fold validation pending</p>}
+                  {evaluation.count_final?.primary ? (
+                    <>
+                      <h3>Final test · {evaluation.count_final.selected}</h3>
+                      <TestMetrics scores={evaluation.count_final.primary} />
+                      <CountBreakdown scores={evaluation.count_final.primary} />
+                      <p>Best CV single ({evaluation.count_final.best_single}) · test MAE {fmt(evaluation.count_final.single.mae, 2)} · RMSE {fmt(evaluation.count_final.single.rmse, 2)}</p>
+                      <small>Commit {evaluation.count_final.commit.slice(0, 12)}</small>
+                    </>
+                  ) : <p>Final test pending</p>}
+                </div>
+              </section>
+              <section className="panel">
                 <div className="panel-heading">
                   <h2>Phase 4 crowd counting</h2>
                   <Badge value="Default" />
@@ -1065,6 +1105,8 @@ export default function App() {
                       <p>{evaluation.phase4.held_out_test.n} test images</p>
                       <TestMetrics scores={evaluation.phase4.held_out_test} />
                       <p>Saved benchmark for {evaluation.phase4.model} · three-head ensemble</p>
+                      <p>Historical comparison. Multiple variants were scored on these images.</p>
+                      <CountBreakdown scores={evaluation.count_historical} />
                     </>
                   ) : (
                     <p>Phase 4 benchmark unavailable.</p>

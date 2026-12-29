@@ -167,6 +167,14 @@ def create_app(runtime=None):
         except (OSError, ValueError, KeyError, TypeError):
             # A missing or incomplete benchmark must not hide the other reports.
             pass
+        for key in ("count_historical", "count_cv", "count_final"):
+            try:
+                data = json.loads((ROOT / f"reports/{key}.json").read_text())
+                if key == "count_cv":
+                    data = {k: data[k] for k in ("selected", "candidates", "eligible", "best_single", "commit")}
+                output[key] = data
+            except (OSError, ValueError, KeyError, TypeError):
+                output[key] = None
         return output
 
     @app.post("/api/videos", status_code=201)
